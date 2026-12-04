@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "IBM Plex Sans Thai", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-paper: #f3f2ea;
+  --color-paper-deep: #e9e7dc;
+  --color-ink: #0b1a14;
+  --color-moss: #143d2e;
+  --color-moss-soft: #1c4b3a;
+  --color-lime: #c9f26b;
+  --color-lime-soft: #e8fabc;
+  --color-line: #deded2;
+  --color-line-strong: #c9c9bb;
+  --color-muted: #68736c;
+  --color-ok: #1f8a5b;
+  --color-warn: #a9740c;
+  --color-danger: #bf4630;
+
+  --shadow-card: 0 1px 2px rgb(11 26 20 / 0.04), 0 18px 40px -28px rgb(11 26 20 / 0.35);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    min-height: 100vh;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
+
+  ::selection {
+    background-color: var(--color-lime);
+    color: var(--color-ink);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line-strong) transparent;
+  }
+}
+
+@utility bg-dots {
+  background-image: radial-gradient(circle, rgb(201 242 107 / 0.16) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+@utility bg-grid-paper {
+  background-image:
+    linear-gradient(to right, rgb(11 26 20 / 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(11 26 20 / 0.045) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+@keyframes fade-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@utility animate-rise {
+  animation: fade-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@utility animate-rise-slow {
+  animation: fade-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
