@@ -229,7 +229,7 @@ Error ทุกตัวใช้รูปแบบเดียวกัน:
 ## Project Structure
 
 ```text
-DocuMind-AI/
+Project1/
 ├── backend/
 │   ├── app/
 │   │   ├── api/v1/          # health router (auth/documents/tasks ใน Phase ถัดไป)
