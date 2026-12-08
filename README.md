@@ -23,7 +23,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 
 ---
 
-## Current Status — Phase 2
+## Current Status — Phase 3
 
 | รายการ | สถานะ |
 |---|---|
@@ -41,12 +41,19 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 | Refresh token reuse detection (revoke ทั้ง family) | ✅ |
 | Rate limit ด้วย Redis: login 5/นาที, refresh 10/นาที ต่อ IP | ✅ |
 | Automated tests: auth flow + rate limit (14 tests) | ✅ |
+| Model `documents` + Alembic migration (`0002_documents`) | ✅ |
+| อัปโหลด PDF: magic bytes, ขนาด, จำนวนหน้า, quota รายวัน | ✅ |
+| List / Detail / Status / File / Delete + ownership checks | ✅ |
+| เก็บไฟล์ใน S3 และลบ object จริงเมื่อลบเอกสาร | ✅ |
+| Automated tests: document upload/storage (17 tests) | ✅ |
 
 **เกณฑ์ผ่าน Phase 1:** `docker compose up` แล้ว `/api/v1/health/ready` ตอบ `200` และ Frontend แสดงสถานะ connected — **ผ่านแล้ว**
 
 **เกณฑ์ผ่าน Phase 2:** auth tests ผ่านทั้งหมด, login ผิด 6 ครั้งได้ `429`, refresh ใช้ซ้ำไม่ได้ — **ผ่านแล้ว**
 
-Phase ถัดไป: **Phase 3 — Document Upload & Storage** (ยังไม่เริ่ม)
+**เกณฑ์ผ่าน Phase 3:** อัปโหลด/ดู/ลบได้, object หายจริงหลังลบ, ownership แยกผู้ใช้ชัดเจน — **ผ่านแล้ว**
+
+Phase ถัดไป: **Phase 4 — PDF Processing & AI Summary** (ยังไม่เริ่ม)
 
 ---
 
@@ -63,7 +70,7 @@ Phase ถัดไป: **Phase 3 — Document Upload & Storage** (ยังไ�
 | Database | PostgreSQL 16 |
 | Auth | Argon2 (pwdlib) + JWT (PyJWT) + HttpOnly refresh cookie |
 | AI | Google Gemini API (Phase 4) |
-| PDF | PyMuPDF (Phase 3) |
+| PDF | PyMuPDF |
 | Background jobs | Celery + Redis |
 | Object storage | S3Mock (dev) / Cloudflare R2 หรือ S3 (prod) |
 | Containers | Docker Compose |
@@ -71,7 +78,7 @@ Phase ถัดไป: **Phase 3 — Document Upload & Storage** (ยังไ�
 
 ---
 
-## Architecture (Phase 2)
+## Architecture (Phase 3)
 
 ```text
 ┌─────────────────────────────┐
@@ -200,12 +207,14 @@ Backend อ่าน `.env` จาก root โดยอัตโนมัติ 
 | `MAX_UPLOAD_SIZE_MB` | `20` | ขนาดไฟล์สูงสุด |
 | `MAX_PDF_PAGES` | `100` | จำนวนหน้าสูงสุด |
 | `DAILY_FILE_QUOTA` | `10` | Quota ไฟล์/ผู้ใช้/วัน |
+| `DAILY_PAGE_QUOTA` | `200` | Quota หน้า/ผู้ใช้/วัน |
+| `GLOBAL_DAILY_FILE_QUOTA` | `100` | Quota ไฟล์ทั้งระบบ/วัน |
 
 > ภายใน Docker Compose จะ override `DATABASE_URL`, `REDIS_URL` และ `S3_ENDPOINT_URL` ให้ชี้ไปที่ชื่อ service (`postgres`, `redis`, `s3mock`) โดยอัตโนมัติ
 
 ---
 
-## API (Phase 1–2)
+## API (Phase 1–3)
 
 ### Health
 
@@ -275,6 +284,50 @@ Error ทุกตัวใช้รูปแบบเดียวกัน:
 }
 ```
 
+### Documents
+
+ทุก endpoint ต้องใช้ `Authorization: Bearer <access_token>` และเข้าถึงได้เฉพาะเอกสารของผู้ใช้เอง
+
+| Method | Endpoint | Success | คำอธิบาย |
+|---|---|---|---|
+| GET | `/api/v1/documents` | 200 | List + `page`, `page_size`, `status` |
+| POST | `/api/v1/documents` | 202 | อัปโหลด PDF (`multipart/form-data`, field `file`) |
+| GET | `/api/v1/documents/{id}` | 200 | รายละเอียดเอกสาร |
+| GET | `/api/v1/documents/{id}/status` | 200 | สถานะ + `error_code` |
+| GET | `/api/v1/documents/{id}/file` | 200 | Stream PDF (ตรวจ ownership) |
+| DELETE | `/api/v1/documents/{id}` | 204 | ลบ record + object ใน storage |
+
+**Upload response (202):**
+
+```json
+{
+  "document_id": "uuid",
+  "filename": "meeting.pdf",
+  "status": "queued",
+  "page_count": 12
+}
+```
+
+**ข้อจำกัดและ error code:**
+
+| เงื่อนไข | HTTP | Code |
+|---|---|---|
+| ไม่ใช่ PDF (Content-Type หรือ magic bytes ผิด) | 415 | `INVALID_FILE_TYPE` |
+| เปิด PDF ไม่ได้ / PDF มีรหัสผ่าน | 422 | `INVALID_PDF` |
+| ไฟล์เกิน `MAX_UPLOAD_SIZE_MB` | 413 | `FILE_TOO_LARGE` |
+| หน้าเกิน `MAX_PDF_PAGES` | 422 | `TOO_MANY_PAGES` |
+| เกิน quota ไฟล์/วัน | 429 | `DAILY_FILE_QUOTA_EXCEEDED` |
+| เกิน quota หน้า/วัน | 429 | `DAILY_PAGE_QUOTA_EXCEEDED` |
+| เกิน quota ทั้งระบบ/วัน | 429 | `GLOBAL_QUOTA_EXCEEDED` |
+| ไม่พบเอกสาร หรือไม่ใช่เจ้าของ | 404 | `DOCUMENT_NOT_FOUND` |
+
+- ตรวจ magic bytes `%PDF-` ก่อนเปิดด้วย PyMuPDF
+- ชื่อไฟล์ถูก sanitize (ตัด path, control characters, จำกัด 255 ตัวอักษร)
+- เก็บไฟล์ที่ key `documents/{user_id}/{document_id}.pdf`
+- เอกสารถูกสร้างด้วยสถานะ `queued` — การประมวลผลจริงจะเริ่มใน Phase 4
+- `GET /{id}/status` จะ mark เป็น `failed` อัตโนมัติเมื่อ `queued` เกิน 30 นาที หรือ `processing` เกิน 15 นาที
+- Ownership ใช้ `404` แทน `403` เพื่อไม่ยืนยันการมีอยู่ของเอกสารของผู้ใช้อื่น
+
 ---
 
 ## Project Structure
@@ -287,12 +340,12 @@ Project1/
 │   │   ├── core/            # config, logging, errors, security
 │   │   ├── models/          # users, refresh_tokens
 │   │   ├── schemas/         # Pydantic request/response models
-│   │   ├── services/        # health, storage, auth, rate limit
+│   │   ├── services/        # health, storage, auth, rate limit, documents
 │   │   ├── workers/         # Celery app (tasks จะเพิ่มใน Phase 4)
 │   │   ├── database.py      # SQLAlchemy engine/session
 │   │   └── main.py
-│   ├── alembic/             # migrations (0001_auth)
-│   ├── tests/               # health + auth integration tests
+│   ├── alembic/             # migrations (0001_auth, 0002_documents)
+│   ├── tests/               # health + auth + documents integration tests
 │   ├── Dockerfile
 │   ├── requirements.txt
 │   └── pyproject.toml
@@ -314,8 +367,8 @@ Project1/
 ## Tests & Quality
 
 ```powershell
-# auth integration tests ต้องมี PostgreSQL + Redis จาก Docker
-docker compose up -d postgres redis
+# integration tests ต้องมี PostgreSQL + Redis + S3Mock จาก Docker
+docker compose up -d postgres redis s3mock
 
 cd backend
 .\.venv\Scripts\python.exe -m alembic upgrade head
@@ -324,12 +377,14 @@ cd backend
 .\.venv\Scripts\python.exe -m ruff format --check .
 
 cd ..\frontend
-npm run build
+npm.cmd run build
 ```
 
-Phase 2 มี 14 tests ครอบคลุม liveness/readiness, error envelope, register, duplicate email,
-login, cookie, `/me`, refresh rotation, reuse detection, logout และ rate limit
-(login 5/นาที, refresh 10/นาที) โดยใช้ฐานข้อมูลแยก `documind_test`
+Phase 1–3 มี 29 tests ครอบคลุม liveness/readiness, error envelope, auth ทั้งหมด
+(register, login, cookie, refresh rotation, reuse detection, logout, rate limit)
+และการจัดการเอกสาร (upload, magic bytes, ขนาด, จำนวนหน้า, quota 3 ระดับ,
+list/detail/status/file/delete, ownership isolation, ชื่อไฟล์, stale timeout)
+โดยใช้ฐานข้อมูลแยก `documind_test`, Redis DB 15 และ bucket แยก `documind-test-files`
 เป้าหมาย coverage ≥ 70% จะเริ่มบังคับใน CI ที่ Phase 6
 
 ---
@@ -340,8 +395,8 @@ login, cookie, `/me`, refresh rotation, reuse detection, logout และ rate l
 |---|---|---|
 | 1 | Project setup, health checks, Docker, frontend shell | ✅ |
 | 2 | Database models + Authentication (JWT rotation) | ✅ |
-| 3 | Document upload + storage + ownership | ถัดไป |
-| 4 | PDF processing + AI summary | ยังไม่เริ่ม |
+| 3 | Document upload + storage + ownership | ✅ |
+| 4 | PDF processing + AI summary | ถัดไป |
 | 5 | Action item extraction + Task management | ยังไม่เริ่ม |
 | 6 | Testing, CI/CD, deployment, portfolio docs | ยังไม่เริ่ม |
 | 7 | v1.1 RAG Chat with PDF (pgvector) | ยังไม่เริ่ม |
@@ -364,7 +419,7 @@ login, cookie, `/me`, refresh rotation, reuse detection, logout และ rate l
 ## Security Notes
 
 - `.env` ถูก ignore และต้องไม่ commit
-- Access token จะเก็บใน memory ฝั่ง Frontend (Phase 2)
-- Refresh token จะเก็บเป็น httpOnly cookie + hash ใน DB (Phase 2)
-- ไฟล์ PDF เก็บใน private bucket และเข้าถึงผ่าน endpoint ที่ตรวจสิทธิ์ (Phase 3)
+- Access token เก็บใน memory ฝั่ง Frontend (ห้าม localStorage)
+- Refresh token เก็บเป็น httpOnly cookie + hash ใน DB
+- ไฟล์ PDF เก็บใน private bucket และเข้าถึงผ่าน endpoint ที่ตรวจสิทธิ์
 - ห้าม log เนื้อหาเอกสาร, password, token หรือ API key

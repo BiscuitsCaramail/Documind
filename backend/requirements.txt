@@ -22,6 +22,10 @@ celery[redis]==5.7.0
 # --- Object storage ---
 boto3==1.44.18
 
+# --- Documents / PDF ---
+python-multipart==0.0.34
+pymupdf==1.26.7
+
 # --- Testing / linting ---
 pytest==9.2.0
 pytest-cov==7.1.0

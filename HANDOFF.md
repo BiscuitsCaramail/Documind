@@ -3,8 +3,8 @@
 > **Purpose:** ไฟล์นี้สรุปสถานะโปรเจกต์ทั้งหมด เพื่อให้ developer หรือ AI session ใหม่ทำงานต่อได้ทันทีโดยไม่ต้องย้อนอ่านประวัติ conversation
 >
 > **Last updated:** 2026-12-08
-> **Current phase:** Phase 2 — Database & Authentication ✅ เสร็จสมบูรณ์
-> **Next phase:** Phase 3 — Document Upload & Storage
+> **Current phase:** Phase 3 — Document Upload & Storage ✅ เสร็จสมบูรณ์
+> **Next phase:** Phase 4 — PDF Processing & AI Summary
 
 ---
 
@@ -18,18 +18,20 @@
 | Working tree | สะอาด (ไม่มีไฟล์ค้าง) |
 | Phase 1 — Project Setup | ✅ เสร็จ |
 | Phase 2 — Database & Authentication | ✅ เสร็จ |
-| Phase 3 — Document Upload & Storage | ⏳ ยังไม่เริ่ม |
-| Backend tests | ✅ 14 passed |
+| Phase 3 — Document Upload & Storage | ✅ เสร็จ |
+| Phase 4 — PDF Processing & AI Summary | ⏳ ยังไม่เริ่ม |
+| Backend tests | ✅ 29 passed |
 | Ruff lint/format | ✅ ผ่าน |
 | Frontend build/lint | ✅ ผ่าน |
 | Docker services | ✅ API, PostgreSQL, Redis, S3Mock, Worker healthy |
 | Frontend dev server | ❌ หยุดอยู่ (ต้องรันเอง) |
 
-**เกณฑ์ผ่าน Phase 2 ที่ตรวจแล้ว:**
-- Auth tests ผ่านทั้งหมด
-- Login ผิด 6 ครั้ง → `429`
-- Refresh token ใช้ซ้ำไม่ได้ → `401 REFRESH_TOKEN_REUSED` และ revoke ทั้ง family
-- Register → Login → Me → Refresh → Logout ทำงานผ่าน HTTP จริง
+**เกณฑ์ผ่าน Phase 3 ที่ตรวจแล้ว:**
+- อัปโหลด PDF ผ่าน HTTP จริงได้ (`202`)
+- List / Detail / Status / File / Delete ใช้งานได้
+- Object ใน S3 หายจริงหลังลบเอกสาร
+- user A ไม่เห็น/แก้ไขเอกสารของ user B (`404`)
+- magic bytes, ขนาด, จำนวนหน้า และ quota ทั้ง 3 ระดับถูกบังคับใช้
 - `/api/v1/health/ready` = `200 ok`
 
 ---
@@ -127,7 +129,7 @@ docker compose exec api alembic upgrade head
 
 ```powershell
 docker compose exec api alembic current
-# ต้องได้ 0001_auth (head)
+# ต้องได้ 0002_documents (head)
 ```
 
 ### 4.6 ตรวจ readiness
@@ -162,6 +164,7 @@ npm.cmd run dev
 ┌─────────────────────────────┐
 │      FastAPI (Backend)      │
 │  /health · /auth · /me      │
+│  /documents                 │
 └───┬───────────┬─────────────┘
     │           │
     │           ├──────────────► PostgreSQL 16
@@ -195,6 +198,7 @@ C:\Project1\
 │   │   │   ├── deps.py              # get_current_user (Bearer JWT)
 │   │   │   └── v1\
 │   │   │       ├── auth.py          # register/login/refresh/logout
+│   │   │       ├── documents.py     # upload/list/detail/status/file/delete
 │   │   │       ├── health.py        # liveness/readiness
 │   │   │       ├── router.py        # รวม router ทั้งหมด
 │   │   │       └── users.py         # GET /me
@@ -204,16 +208,19 @@ C:\Project1\
 │   │   │   ├── logging.py           # JSON logging + request_id
 │   │   │   └── security.py          # Argon2, JWT, refresh token hash
 │   │   ├── models\
+│   │   │   ├── document.py          # documents
 │   │   │   ├── user.py              # users
 │   │   │   └── refresh_token.py     # refresh_tokens
 │   │   ├── schemas\
 │   │   │   ├── auth.py
+│   │   │   ├── document.py
 │   │   │   └── health.py
 │   │   ├── services\
 │   │   │   ├── auth_service.py      # register/login/rotate/revoke
+│   │   │   ├── document_service.py  # upload validation, quota, ownership
 │   │   │   ├── health_service.py
 │   │   │   ├── rate_limit.py        # Redis fixed-window
-│   │   │   └── storage_service.py   # boto3 S3 client
+│   │   │   └── storage_service.py   # boto3 S3 upload/get/delete
 │   │   ├── workers\
 │   │   │   └── celery_app.py
 │   │   ├── database.py              # SQLAlchemy engine/session/Base
@@ -222,11 +229,13 @@ C:\Project1\
 │   │   ├── env.py
 │   │   ├── script.py.mako
 │   │   └── versions\
-│   │       └── 0001_auth.py
+│   │       ├── 0001_auth.py
+│   │       └── 0002_documents.py
 │   ├── alembic.ini
 │   ├── tests\
-│   │   ├── conftest.py              # test DB + Redis + client fixtures
+│   │   ├── conftest.py              # test DB + Redis + S3 bucket fixtures
 │   │   ├── test_auth.py
+│   │   ├── test_documents.py
 │   │   └── test_health.py
 │   ├── Dockerfile
 │   ├── requirements.txt
@@ -309,12 +318,55 @@ C:\Project1\
 - 14 tests ทั้งหมดผ่าน
 - ครอบคลุม register, duplicate email, login, cookie, `/me`, refresh rotation, reuse detection, logout, rate limit, signup disabled
 
-### 7.3 Frontend Status
+### 7.3 Phase 3 — Document Upload & Storage ✅
+
+**Database**
+- `documents` model + Alembic migration `0002_documents`
+- CHECK constraint `status IN ('queued','processing','completed','failed')`
+- FK `documents.user_id → users.id ON DELETE CASCADE`
+- Index `(user_id, created_at DESC)` และ `(status)`
+- Unique `storage_key`
+
+**Storage**
+- `documents/{user_id}/{document_id}.pdf` ใน bucket เดียวกัน
+- `storage_service.upload_pdf` / `open_pdf` / `delete_pdf`
+- ตั้ง `request_checksum_calculation="when_required"` เพื่อความเข้ากันได้กับ S3Mock
+
+**Upload validation**
+- Content-Type ต้องเป็น PDF (หรือ octet-stream)
+- ตรวจ magic bytes `%PDF-`
+- จำกัดขนาดจาก `MAX_UPLOAD_SIZE_MB` (อ่านเป็น chunk ไม่โหลดทั้งไฟล์)
+- เปิดด้วย PyMuPDF เพื่อนับหน้า; ไฟล์เสีย/มีรหัสผ่าน → `INVALID_PDF`
+- จำกัด `MAX_PDF_PAGES`
+- Quota รายวันตามเวลา Asia/Bangkok: ไฟล์/ผู้ใช้, หน้า/ผู้ใช้, ไฟล์ทั้งระบบ
+- Sanitize ชื่อไฟล์ (ตัด path/control chars/จำกัด 255)
+- ถ้า DB insert ล้มเหลว จะลบ object ที่เพิ่งอัปโหลด (compensating delete)
+
+**API**
+- `GET /api/v1/documents` (pagination + status filter)
+- `POST /api/v1/documents` → `202`
+- `GET /api/v1/documents/{id}`
+- `GET /api/v1/documents/{id}/status`
+- `GET /api/v1/documents/{id}/file` (stream + private cache)
+- `DELETE /api/v1/documents/{id}` → `204`
+
+**Ownership / lifecycle**
+- ทุก endpoint กรองด้วย `user_id` จาก access token
+- เอกสารของคนอื่นตอบ `404 DOCUMENT_NOT_FOUND` (ไม่ยืนยันการมีอยู่)
+- Status endpoint ทำ lazy timeout: `queued` > 30 นาที หรือ `processing` > 15 นาที → `failed`
+- Delete: ลบ DB ก่อน แล้วลบ object; ถ้าลบ object พลาดจะ log `orphan_object` โดยไม่ rollback
+- เอกสารถูกสร้างสถานะ `queued` — ยังไม่ enqueue จนถึง Phase 4
+
+**Tests**
+- 15 tests ใน `test_documents.py`
+- ครอบคลุม upload, list/detail/status/file, magic bytes, ขนาด, จำนวนหน้า, quota 3 ระดับ, ownership isolation, delete object, filename sanitize, stale timeout, pagination
+
+### 7.4 Frontend Status
 
 - Overview page แสดงสถานะ API/PostgreSQL/Redis/S3 storage
-- อัปเดตข้อความ phase เป็น Phase 2 แล้ว
-- **ยังไม่มีหน้า Login/Register** — Phase 2 ตาม checklist เป็น backend auth
-- หน้า auth UI จะทำเมื่อเริ่มงาน frontend ของ Phase ถัดไป
+- อัปเดตข้อความ phase เป็น Phase 3 และชี้ Phase 4 เป็นขั้นถัดไป
+- **ยังไม่มีหน้า Login/Register หรือ Documents UI** — งานที่ผ่านมาเป็น backend ตาม checklist
+- หน้า auth/documents UI จะทำในงาน frontend ของ Phase ถัดไป
 
 ---
 
@@ -343,7 +395,28 @@ C:\Project1\
 | `replaced_by` | UUID NULL | token ใหม่ที่มาแทน |
 | `created_at` | TIMESTAMPTZ | default now() |
 
-### 8.3 Migration Commands
+### 8.3 `documents`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | UUID PK | `gen_random_uuid()` |
+| `user_id` | UUID FK → users.id | ON DELETE CASCADE |
+| `filename` | VARCHAR(255) | ชื่อที่ sanitize แล้ว |
+| `storage_key` | TEXT UNIQUE | `documents/{user_id}/{document_id}.pdf` |
+| `status` | VARCHAR(20) | CHECK: queued/processing/completed/failed |
+| `page_count` | INTEGER NULL | |
+| `file_size` | BIGINT | bytes |
+| `mime_type` | VARCHAR(100) | `application/pdf` |
+| `error_code` | VARCHAR(50) NULL | |
+| `error_message` | TEXT NULL | ข้อความปลอดภัยต่อผู้ใช้ |
+| `attempt_count` | INTEGER | default 0 |
+| `processing_started_at` | TIMESTAMPTZ NULL | |
+| `processed_at` | TIMESTAMPTZ NULL | |
+| `created_at` / `updated_at` | TIMESTAMPTZ | |
+
+Indexes: `(user_id, created_at DESC)`, `(status)`
+
+### 8.4 Migration Commands
 
 ```powershell
 cd C:\Project1
@@ -481,7 +554,7 @@ Cookie: refresh_token=<token>
 }
 ```
 
-Error codes ที่มีใน Phase 2:
+Error codes ที่มีใน Phase 2–3:
 
 | Code | HTTP | ความหมาย |
 |---|---|---|
@@ -495,6 +568,52 @@ Error codes ที่มีใน Phase 2:
 | `EMAIL_ALREADY_REGISTERED` | 409 | email ซ้ำ |
 | `RATE_LIMITED` | 429 | เกิน rate limit |
 | `VALIDATION_ERROR` | 422 | request body ผิดรูปแบบ |
+| `INVALID_FILE_TYPE` | 415 | ไม่ใช่ PDF (content-type หรือ magic bytes) |
+| `INVALID_PDF` | 422 | เปิด PDF ไม่ได้/มีรหัสผ่าน |
+| `FILE_TOO_LARGE` | 413 | ไฟล์เกินขนาด |
+| `TOO_MANY_PAGES` | 422 | หน้าเกิน limit |
+| `DAILY_FILE_QUOTA_EXCEEDED` | 429 | เกิน quota ไฟล์/วัน |
+| `DAILY_PAGE_QUOTA_EXCEEDED` | 429 | เกิน quota หน้า/วัน |
+| `GLOBAL_QUOTA_EXCEEDED` | 429 | เกิน quota ทั้งระบบ/วัน |
+| `DOCUMENT_NOT_FOUND` | 404 | ไม่พบหรือไม่ใช่เจ้าของ |
+| `STORAGE_ERROR` | 503 | อ่าน/เขียน object storage ไม่ได้ |
+
+### 9.9 Documents
+
+| Method | Endpoint | Success |
+|---|---|---|
+| GET | `/documents` | 200 |
+| POST | `/documents` | 202 |
+| GET | `/documents/{id}` | 200 |
+| GET | `/documents/{id}/status` | 200 |
+| GET | `/documents/{id}/file` | 200 |
+| DELETE | `/documents/{id}` | 204 |
+
+**Upload:**
+
+```http
+POST /api/v1/documents
+Authorization: Bearer <access_token>
+Content-Type: multipart/form-data
+
+file=<PDF binary>
+```
+
+Response `202`:
+
+```json
+{
+  "document_id": "uuid",
+  "filename": "meeting.pdf",
+  "status": "queued",
+  "page_count": 12
+}
+```
+
+- List รองรับ `page`, `page_size` (1–100) และ `status`
+- File endpoint ตอบ `Content-Type: application/pdf`, `Content-Disposition: inline`, `Cache-Control: private, no-store`
+- Delete ลบ record แล้วลบ object; ถ้า object ลบไม่ได้จะ log `orphan_object`
+- เอกสารใหม่เป็น `queued` และจะถูกประมวลผลใน Phase 4
 
 ---
 
@@ -522,6 +641,13 @@ Template: `C:\Project1\.env.example`
 | `S3_ENDPOINT_URL` | `http://localhost:9090` | S3Mock |
 | `S3_BUCKET` | `documind-files` | |
 | `S3_ACCESS_KEY` / `S3_SECRET_KEY` | `s3mock` | dev เท่านั้น |
+| `MAX_UPLOAD_SIZE_MB` | `20` | ขนาดไฟล์สูงสุด |
+| `MAX_PDF_PAGES` | `100` | จำนวนหน้าสูงสุด |
+| `DAILY_FILE_QUOTA` | `10` | ไฟล์/ผู้ใช้/วัน (Asia/Bangkok) |
+| `DAILY_PAGE_QUOTA` | `200` | หน้า/ผู้ใช้/วัน |
+| `GLOBAL_DAILY_FILE_QUOTA` | `100` | ไฟล์ทั้งระบบ/วัน |
+| `PROCESSING_TIMEOUT_MINUTES` | `15` | ใช้ตรวจ stale status |
+| `QUEUE_TIMEOUT_MINUTES` | `30` | ใช้ตรวจ stale status |
 
 ภายใน Docker Compose จะ override:
 - `DATABASE_URL` → host `postgres`
@@ -536,17 +662,17 @@ Template: `C:\Project1\.env.example`
 
 ### 11.1 รัน tests
 
-ต้องมี PostgreSQL + Redis จาก Docker ก่อน เพราะ auth tests เป็น integration tests:
+ต้องมี PostgreSQL + Redis + S3Mock จาก Docker ก่อน เพราะ tests เป็น integration tests:
 
 ```powershell
 cd C:\Project1
-docker compose up -d postgres redis
+docker compose up -d postgres redis s3mock
 
 cd backend
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-ผลปัจจุบัน: **14 passed**
+ผลปัจจุบัน: **29 passed**
 
 ### 11.2 Lint / format
 
@@ -569,7 +695,8 @@ npm.cmd run lint
 - Tests ใช้ DB แยกชื่อ **`documind_test`**
 - สร้างอัตโนมัติเมื่อเริ่ม pytest
 - ใช้ Redis DB **15**
-- ล้างข้อมูล (TRUNCATE + FLUSHDB) ก่อนทุก test
+- ใช้ bucket แยก **`documind-test-files`** (สร้างอัตโนมัติ)
+- ล้างข้อมูล (TRUNCATE + FLUSHDB + ลบ object ใน test bucket) ก่อนทุก test
 - Drop test DB เมื่อจบ session
 - ถ้า pytest crash แล้ว DB ค้าง:
 
@@ -659,14 +786,27 @@ Dockerfile ยัง copy `app`, `alembic`, `alembic.ini` เข้า image ส
    - ลดปัญหา file lock / sync กับ `node_modules`, `.venv`, Docker volumes
    - สร้าง venv ใหม่หลังย้าย
 
-6. **Phase 2 เป็น backend-only ตาม checklist**
-   - หน้า Login/Register ยังไม่ทำ
-   - Frontend auth UI จะมาในงาน frontend ถัดไป
+6. **Phase 2 และ Phase 3 เป็น backend-only ตาม checklist**
+   - หน้า Login/Register และ Documents UI ยังไม่ทำ
+   - Frontend UI จะมาในงาน frontend ถัดไป
 
 7. **Rate limiter เป็น fixed window จาก request แรก**
    - key: `ratelimit:{bucket}:{ip}`
    - TTL 60 วินาที
    - ถ้า Redis ล่ม → fail-open (log warning) เพื่อไม่ให้ login ล่มทั้งระบบ
+
+8. **Ownership ตอบ `404` ไม่ใช่ `403`**
+   - ป้องกันการยืนยันว่า document ID ของผู้ใช้อื่นมีอยู่จริง
+   - Test บังคับพฤติกรรมนี้แล้ว
+
+9. **Quota นับจากเอกสารที่ยังอยู่ในวันนั้น**
+   - ใช้ `created_at >= midnight Asia/Bangkok`
+   - ลบเอกสารแล้ว quota คืนให้ผู้ใช้ (นับจาก row ที่มีอยู่)
+   - ตรวจหลังทราบจำนวนหน้า ตามลำดับในแผน
+
+10. **Upload ยังไม่ enqueue Celery ใน Phase 3**
+    - เอกสารถูกสร้างเป็น `queued` เท่านั้น
+    - การ enqueue/ประมวลผลเป็นงานของ Phase 4
 
 ---
 
@@ -677,7 +817,8 @@ Dockerfile ยัง copy `app`, `alembic`, `alembic.ini` เข้า image ส
 | Docker daemon ไม่เริ่ม | เปิด `C:\Users\Biscuits\AppData\Local\Programs\DockerDesktop\Docker Desktop.exe` แล้วรอ 1–3 นาที |
 | `npm.ps1 cannot be loaded` | ใช้ `npm.cmd` หรือตั้ง `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
 | Vite แจ้งมี dev server ซ้ำ | `Get-NetTCPConnection -LocalPort 5173 -State Listen` แล้ว `Stop-Process -Id <PID> -Force` |
-| pytest error เชื่อม DB | ต้อง `docker compose up -d postgres redis` ก่อน |
+| pytest error เชื่อม DB/S3 | ต้อง `docker compose up -d postgres redis s3mock` ก่อน |
+| อัปโหลดแล้วได้ `STORAGE_ERROR` | ตรวจ `S3_ENDPOINT_URL`, bucket และ S3Mock health |
 | `documind_test` ค้าง | drop ด้วยคำสั่งในหัวข้อ 11.4 |
 | Cookie ไม่ถูกส่ง | อย่าตั้ง `COOKIE_DOMAIN=localhost` ใน dev — ปล่อยว่าง |
 | Git เตือน LF → CRLF | เป็น warning ปกติของ Windows ไม่กระทบ |
@@ -685,89 +826,95 @@ Dockerfile ยัง copy `app`, `alembic`, `alembic.ini` เข้า image ส
 
 ---
 
-## 15. Next Phase — Phase 3: Document Upload & Storage
+## 15. Next Phase — Phase 4: PDF Processing & AI Summary
 
 ### 15.1 Scope ตามแผน
 
-- [ ] Model `documents` + Alembic migration
-- [ ] S3 service: upload, get, delete
-- [ ] Upload: ตรวจ magic bytes, ขนาด, จำนวนหน้า, quota
-- [ ] List / Detail / Status / File / Delete
-- [ ] Ownership checks
-- [ ] Tests: ไฟล์ปลอม, ใหญ่เกิน, หน้าเกิน, quota
+- [ ] Celery worker + Redis ประมวลผลจริงใน Docker
+- [ ] Atomic claim + status transition (`queued` → `processing` → `completed`/`failed`)
+- [ ] PyMuPDF สกัดข้อความแยกหน้า
+- [ ] ตรวจ text layer (ไม่มีข้อความ → `NO_TEXT_LAYER`)
+- [ ] Gemini summary + key points (structured output)
+- [ ] Pydantic validation + retry policy
+- [ ] `summaries` model + migration
+- [ ] `GET /documents/{id}/summary` และ `POST /documents/{id}/reprocess`
 
-**เกณฑ์ผ่าน:** อัปโหลด/ดู/ลบได้ และ object หายจริงหลังลบ
+**เกณฑ์ผ่าน:** อัปโหลด PDF ที่มี text layer แล้วได้ summary + key points จริง
+และเอกสารที่ไม่มี text layer ถูก mark เป็น `failed` พร้อม `NO_TEXT_LAYER`
 
-### 15.2 Suggested Document Model
+### 15.2 Atomic claim (สำคัญ)
 
-| Field | Type | Notes |
+```sql
+UPDATE documents
+SET status = 'processing',
+    processing_started_at = now(),
+    attempt_count = attempt_count + 1,
+    updated_at = now()
+WHERE id = :document_id
+  AND status = 'queued'
+RETURNING id, storage_key, attempt_count;
+```
+
+- ถ้าไม่มี row คืนมา → งานซ้ำ/ถูกยกเลิก → จบแบบ no-op
+- ป้องกันการประมวลผลซ้ำเมื่อ Celery ส่งข้อความซ้ำ
+
+### 15.3 Retry policy
+
+| ประเภท | ตัวอย่าง | การจัดการ |
+|---|---|---|
+| Transient | Gemini 429/5xx, network, storage timeout | `status='queued'`, backoff 30s → 120s → 300s (สูงสุด 3 ครั้ง) |
+| Permanent | `NO_TEXT_LAYER`, `INVALID_PDF`, `TOO_MANY_PAGES` | `failed` ทันที ไม่ retry |
+
+- ครบ 3 ครั้งยังไม่สำเร็จ → `failed` + `AI_PROVIDER_ERROR`
+- ทุก failure ต้องบันทึก `error_code` และ `error_message`
+- `apply_stale_transitions` ที่มีอยู่แล้วจะจัดการ timeout ตอน poll status
+
+### 15.4 ตาราง `summaries` (ตามแผน)
+
+| Column | Type | Notes |
 |---|---|---|
 | `id` | UUID PK | |
-| `user_id` | UUID FK → users.id | ON DELETE CASCADE |
-| `filename` | VARCHAR(255) | sanitize เพื่อแสดงผล |
-| `storage_key` | TEXT UNIQUE | `documents/{user_id}/{document_id}.pdf` |
-| `status` | VARCHAR(20) + CHECK | `queued`, `processing`, `completed`, `failed` |
-| `page_count` | INTEGER NULL | |
-| `file_size` | BIGINT | bytes |
-| `mime_type` | VARCHAR(100) | `application/pdf` |
-| `error_code` | VARCHAR(50) NULL | |
-| `error_message` | TEXT NULL | ข้อความปลอดภัยต่อผู้ใช้ |
-| `attempt_count` | INTEGER | default 0 |
-| `processing_started_at` | TIMESTAMPTZ NULL | |
-| `processed_at` | TIMESTAMPTZ NULL | |
+| `document_id` | UUID FK → documents, UNIQUE | ON DELETE CASCADE |
+| `summary` | TEXT | |
+| `key_points` | JSONB | array ของ string |
+| `model_name` | VARCHAR(100) | เช่น `gemini-2.5-flash` |
 | `created_at` / `updated_at` | TIMESTAMPTZ | |
 
-Indexes:
-- `(user_id, created_at DESC)` — list + quota
-- `(status)` — ตรวจงานค้าง
+- Summary UPSERT ด้วย `INSERT ... ON CONFLICT (document_id) DO UPDATE`
+- v1.0 ไม่เก็บ summary เวอร์ชันเก่า
 
-### 15.3 Endpoints ที่ต้องทำ
+### 15.5 Endpoints ที่ต้องเพิ่ม
 
 | Method | Endpoint | Success |
 |---|---|---|
-| GET | `/documents` | 200 |
-| POST | `/documents` | 202 |
-| GET | `/documents/{id}` | 200 |
-| GET | `/documents/{id}/file` | 200 |
-| DELETE | `/documents/{id}` | 204 |
-| GET | `/documents/{id}/status` | 200 |
+| GET | `/documents/{id}/summary` | 200 |
+| POST | `/documents/{id}/reprocess` | 202 |
 
-### 15.4 Security Requirements
+Reprocess:
+- อนุญาตเฉพาะ `completed` / `failed`; ถ้า `queued`/`processing` → `409 DOCUMENT_BUSY`
+- ลบเฉพาะ Task draft (เมื่อมี tasks ใน Phase 5)
+- คง Summary เดิมไว้จนกว่าผลใหม่จะสำเร็จ
+- รีเซ็ต `attempt_count`, `processing_started_at`, `error_code`, `error_message`
+- ตั้ง `status='queued'` แล้ว enqueue
 
-- ตรวจ magic bytes `%PDF-`
-- จำกัด 20 MB / 100 หน้า (อ่านจาก env)
-- อย่าเชื่อชื่อไฟล์/path จากผู้ใช้
-- ใช้ UUID เป็น storage key
-- Bucket private
-- ลบไฟล์ชั่วคราวใน `finally`
-- ตรวจ ownership ทุก endpoint (user A ต้องไม่เห็นเอกสาร user B)
-- คืน `403` หรือ `404` ตามนโยบายที่เลือก (ควรทดสอบให้ชัด)
+### 15.6 Libraries ที่ต้องเพิ่ม
 
-### 15.5 Suggested Implementation Order
+- `google-genai` (Gemini SDK รุ่นปัจจุบัน)
+- ใช้ `pymupdf` ที่ติดตั้งแล้วสำหรับ extract text
+- อาจต้องเพิ่ม `tenacity` หรือเขียน retry เองใน Celery task
 
-1. สร้าง `app/models/document.py` + `app/models/__init__.py`
-2. สร้าง Alembic migration `0002_documents`
-3. สร้าง `app/schemas/document.py`
-4. เพิ่ม helper ใน `storage_service.py` (upload/get/delete)
-5. สร้าง `app/services/document_service.py`
-6. สร้าง `app/api/v1/documents.py` + รวม router
-7. เขียน tests:
-   - upload PDF ถูกต้อง
-   - ไฟล์ปลอม → 415
-   - เกินขนาด → 413
-   - เกินจำนวนหน้า → 422
-   - quota เกิน → 429
-   - user A เข้าถึงเอกสาร user B → 403/404
-   - delete แล้ว object หายจาก S3
+### 15.7 Implementation order ที่แนะนำ
+
+1. `summaries` model + migration `0003_summaries`
+2. `app/services/pdf_service.py` (extract text, ตรวจ text layer)
+3. `app/services/gemini_service.py` + Pydantic schema ของผลลัพธ์
+4. `app/workers/tasks.py` + atomic claim
+5. Enqueue จาก upload (แก้ `document_service.create_document` หรือ endpoint)
+6. `GET summary` + `POST reprocess`
+7. Tests: mock Gemini, text layer ว่าง, retry, reprocess, busy 409
 8. อัปเดต README + Overview UI
 
-### 15.6 Libraries ที่ยังต้องเพิ่ม
-
-คาดว่าจะใช้:
-- `PyMuPDF` (ชื่อ package `pymupdf`) สำหรับอ่านจำนวนหน้า/ตรวจ text layer
-- `python-multipart` สำหรับ `UploadFile`
-
-อย่าลืมเพิ่มใน `requirements.txt` และ rebuild Docker image
+> ก่อนเริ่ม Phase 4 ตรวจว่า `GEMINI_API_KEY` ใช้งานได้จริง และ worker container เห็น env ครบ
 
 ---
 
@@ -821,17 +968,18 @@ docker compose down
 - [ ] Docker Desktop เปิดและ daemon พร้อม
 - [ ] `C:\Project1\.env` มีอยู่จริงและมี secret ครบ
 - [ ] `docker compose ps` → ทุก service healthy
-- [ ] `docker compose exec api alembic current` → `0001_auth (head)`
+- [ ] `docker compose exec api alembic current` → `0002_documents (head)`
 - [ ] `Invoke-RestMethod http://localhost:8000/api/v1/health/ready` → `ok`
-- [ ] `cd backend; .\.venv\Scripts\python.exe -m pytest -q` → 14 passed
+- [ ] `cd backend; .\.venv\Scripts\python.exe -m pytest -q` → 29 passed
 - [ ] `cd frontend; npm.cmd run build` → ผ่าน
-- [ ] อ่านหัวข้อ 15 (Phase 3 scope) ก่อนเริ่ม
+- [ ] อ่านหัวข้อ 15 (Phase 4 scope) ก่อนเริ่ม
 
 ---
 
 ## 18. Git History
 
 ```text
+a9ce40e docs: add phase 2 handoff document
 fab4aaf feat: implement phase 2 authentication
 7141210 docs: update project structure root name
 f63812a feat: complete phase 1 project setup
@@ -865,4 +1013,4 @@ Remote: ไม่มี (local repo)
 
 ---
 
-**Handoff พร้อมใช้งาน — เริ่ม Phase 3 ได้เลย**
+**Handoff พร้อมใช้งาน — เริ่ม Phase 4 ได้เลย**

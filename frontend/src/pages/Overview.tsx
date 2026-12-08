@@ -48,13 +48,15 @@ const setupItems = [
   { label: "Frontend React + TypeScript + Tailwind CSS", done: true },
   { label: "Environment variables และเอกสารเริ่มต้น", done: true },
   { label: "Frontend เชื่อมต่อ API และแสดงสถานะได้", done: true },
+  { label: "Authentication ด้วย JWT และ refresh rotation", done: true },
+  { label: "อัปโหลดและจัดการ PDF พร้อม ownership checks", done: true },
 ];
 
 const nextPhaseItems = [
-  "Model documents + Alembic migration",
-  "อัปโหลด PDF ตรวจ magic bytes, ขนาด และจำนวนหน้า",
-  "เก็บไฟล์ใน S3 และลบ object จริงเมื่อลบเอกสาร",
-  "List · Detail · Status · Delete พร้อม ownership checks",
+  "Celery worker ประมวลผล PDF ใน Docker",
+  "Atomic claim + status transition",
+  "สกัดข้อความแยกหน้าและตรวจ text layer",
+  "Gemini summary + key points พร้อม validation",
 ];
 
 function formatTime(value?: string) {
@@ -146,7 +148,7 @@ export function Overview() {
               <div className="flex flex-wrap items-center gap-2.5">
                 <span className="inline-flex items-center gap-2 rounded-full border border-lime/25 bg-lime/10 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.18em] text-lime">
                   <Sparkles size={12} aria-hidden="true" />
-                  Phase 02 · Authentication
+                  Phase 03 · Document storage
                 </span>
                 <span className="rounded-full border border-white/10 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-white/40">
                   v{data?.version ?? "0.1.0"}
@@ -352,7 +354,7 @@ export function Overview() {
           <div className="relative flex h-full flex-col">
             <div className="flex items-center justify-between gap-3">
               <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-lime/70">
-                Next up · Phase 03
+                Next up · Phase 04
               </p>
               <span className="rounded-full border border-white/15 px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.14em] text-white/50">
                 next
@@ -360,11 +362,11 @@ export function Overview() {
             </div>
 
             <h2 className="mt-4 text-[26px] font-semibold leading-tight tracking-tight">
-              Document Upload
-              <br />& Storage
+              PDF Processing
+              <br />& AI Summary
             </h2>
             <p className="mt-3 text-[13px] leading-6 text-white/50">
-              รับไฟล์ PDF อย่างปลอดภัย ตรวจสอบก่อนเก็บ และเริ่มต้น ownership ของเอกสาร
+              ประมวลผลเอกสารใน background worker สกัดข้อความ และสรุปด้วย Gemini อย่างมีโครงสร้าง
             </p>
 
             <ul className="mt-5 space-y-2.5">
@@ -381,9 +383,9 @@ export function Overview() {
             </ul>
 
             <div className="mt-auto flex items-center justify-between gap-3 border-t border-white/10 pt-4">
-              <span className="text-[11px] text-white/35">Phase 2 เสร็จแล้ว · เริ่ม Phase 3</span>
+              <span className="text-[11px] text-white/35">Phase 3 เสร็จแล้ว · เริ่ม Phase 4</span>
               <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-lime/60">
-                02 / 08
+                03 / 08
               </span>
             </div>
           </div>
