@@ -15,6 +15,9 @@ class DocumentResponse(BaseModel):
     mime_type: str
     error_code: str | None
     error_message: str | None
+    attempt_count: int
+    processing_started_at: datetime | None
+    processed_at: datetime | None
     created_at: datetime
     updated_at: datetime
 

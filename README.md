@@ -2,7 +2,7 @@
 
 **Intelligent Document & Task Automation Platform** — อ่าน สรุป และเปลี่ยนเอกสาร PDF ให้เป็นงานที่ต้องทำ
 
-> สถานะปัจจุบัน: **Phase 1 — Project Setup เสร็จสมบูรณ์**
+> สถานะปัจจุบัน: **Phase 4 — PDF Processing & AI Summary เสร็จสมบูรณ์ (รอ GEMINI_API_KEY เพื่อทดสอบ summary จริง)**
 > ขอบเขตหลัก: Full Stack Portfolio + AI Automation (v1.0)
 
 ---
@@ -23,7 +23,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 
 ---
 
-## Current Status — Phase 3
+## Current Status — Phase 4
 
 | รายการ | สถานะ |
 |---|---|
@@ -45,7 +45,14 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 | อัปโหลด PDF: magic bytes, ขนาด, จำนวนหน้า, quota รายวัน | ✅ |
 | List / Detail / Status / File / Delete + ownership checks | ✅ |
 | เก็บไฟล์ใน S3 และลบ object จริงเมื่อลบเอกสาร | ✅ |
-| Automated tests: document upload/storage (17 tests) | ✅ |
+| Automated tests: document upload/storage (15 tests) | ✅ |
+| Model `summaries` + Alembic migration (`0003_summaries`) | ✅ |
+| Celery worker + atomic claim (`queued` → `processing` → `completed`/`failed`) | ✅ |
+| PyMuPDF extract แยกหน้า + ตรวจ text layer (`NO_TEXT_LAYER`) | ✅ |
+| Gemini structured summary + key points + Pydantic validation | ✅ |
+| Retry policy (transient 30s → 120s → 300s, ไม่ retry permanent error) | ✅ |
+| `GET /documents/{id}/summary` + `POST /documents/{id}/reprocess` | ✅ |
+| Automated tests: PDF processing + summary (12 tests) | ✅ |
 
 **เกณฑ์ผ่าน Phase 1:** `docker compose up` แล้ว `/api/v1/health/ready` ตอบ `200` และ Frontend แสดงสถานะ connected — **ผ่านแล้ว**
 
@@ -53,7 +60,9 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 
 **เกณฑ์ผ่าน Phase 3:** อัปโหลด/ดู/ลบได้, object หายจริงหลังลบ, ownership แยกผู้ใช้ชัดเจน — **ผ่านแล้ว**
 
-Phase ถัดไป: **Phase 4 — PDF Processing & AI Summary** (ยังไม่เริ่ม)
+**เกณฑ์ผ่าน Phase 4:** PDF ปกติ → `completed` + summary, PDF สแกน → `failed` + `NO_TEXT_LAYER`, worker timeout → สถานะไม่ค้าง — **ผ่านในระดับ automated tests; การยิง Gemini จริงต้องตั้ง `GEMINI_API_KEY`**
+
+Phase ถัดไป: **Phase 5 — AI Task Extraction & Task Management** (ยังไม่เริ่ม)
 
 ---
 
@@ -78,7 +87,7 @@ Phase ถัดไป: **Phase 4 — PDF Processing & AI Summary** (ยังไ
 
 ---
 
-## Architecture (Phase 3)
+## Architecture (Phase 4)
 
 ```text
 ┌─────────────────────────────┐
@@ -90,18 +99,21 @@ Phase ถัดไป: **Phase 4 — PDF Processing & AI Summary** (ยังไ
 ┌─────────────────────────────┐
 │      FastAPI (Backend)      │
 │  /health · /auth · /me      │
+│  /documents · /summary      │
 └───┬───────────┬─────────────┘
     │           │
     │           ├──────────────► PostgreSQL 16
     │           │
     │           ├──────────────► Redis 7 ◄──── Celery Worker
-    │           │
-    │           └──────────────► S3Mock / R2 (bucket: documind-files)
+    │           │                                 │
+    │           └──────────────► S3Mock / R2       ├─ PyMuPDF extract
+    │                            (bucket: PDF)     └─ Gemini summary
     │
     └── readiness checks ยิงจริงทั้ง 3 บริการ
 ```
 
-ไฟล์ PDF จะถูกเก็บนอก webroot และเข้าถึงผ่าน endpoint ที่ตรวจ ownership เท่านั้น (Phase 3)
+ไฟล์ PDF จะถูกเก็บนอก webroot และเข้าถึงผ่าน endpoint ที่ตรวจ ownership เท่านั้น
+Worker เป็นผู้ดาวน์โหลดไฟล์จาก S3, สกัดข้อความ, เรียก Gemini และบันทึก summary
 
 ---
 
@@ -209,12 +221,21 @@ Backend อ่าน `.env` จาก root โดยอัตโนมัติ 
 | `DAILY_FILE_QUOTA` | `10` | Quota ไฟล์/ผู้ใช้/วัน |
 | `DAILY_PAGE_QUOTA` | `200` | Quota หน้า/ผู้ใช้/วัน |
 | `GLOBAL_DAILY_FILE_QUOTA` | `100` | Quota ไฟล์ทั้งระบบ/วัน |
+| `GEMINI_API_KEY` | ต้องตั้งเอง | API key สำหรับ Gemini (ว่าง/`replace_me` → งาน fail) |
+| `GEMINI_MODEL` | `gemini-2.5-flash` | ชื่อโมเดล |
+| `GEMINI_API_BASE` | `https://generativelanguage.googleapis.com/v1beta` | REST endpoint |
+| `GEMINI_TIMEOUT_SECONDS` | `60` | Timeout ต่อครั้ง |
+| `MAX_SUMMARY_CHARS` | `60000` | จำนวนตัวอักษรสูงสุดที่ส่งให้ AI |
+| `MIN_TEXT_LENGTH` | `50` | ต่ำกว่านี้ถือว่าไม่มี text layer |
+| `MAX_JOB_ATTEMPTS` | `3` | จำนวนครั้งสูงสุดก่อน mark `failed` |
+| `PROCESSING_TIMEOUT_MINUTES` | `15` | ใช้ตรวจ stale processing |
+| `QUEUE_TIMEOUT_MINUTES` | `30` | ใช้ตรวจ stale queued |
 
 > ภายใน Docker Compose จะ override `DATABASE_URL`, `REDIS_URL` และ `S3_ENDPOINT_URL` ให้ชี้ไปที่ชื่อ service (`postgres`, `redis`, `s3mock`) โดยอัตโนมัติ
 
 ---
 
-## API (Phase 1–3)
+## API (Phase 1–4)
 
 ### Health
 
@@ -293,8 +314,10 @@ Error ทุกตัวใช้รูปแบบเดียวกัน:
 | GET | `/api/v1/documents` | 200 | List + `page`, `page_size`, `status` |
 | POST | `/api/v1/documents` | 202 | อัปโหลด PDF (`multipart/form-data`, field `file`) |
 | GET | `/api/v1/documents/{id}` | 200 | รายละเอียดเอกสาร |
-| GET | `/api/v1/documents/{id}/status` | 200 | สถานะ + `error_code` |
+| GET | `/api/v1/documents/{id}/status` | 200 | สถานะ + `error_code` + `attempt_count` |
 | GET | `/api/v1/documents/{id}/file` | 200 | Stream PDF (ตรวจ ownership) |
+| GET | `/api/v1/documents/{id}/summary` | 200 | Summary + key points (404 ถ้ายังไม่มี) |
+| POST | `/api/v1/documents/{id}/reprocess` | 202 | ประมวลผลใหม่ (`completed`/`failed` เท่านั้น) |
 | DELETE | `/api/v1/documents/{id}` | 204 | ลบ record + object ใน storage |
 
 **Upload response (202):**
@@ -320,13 +343,44 @@ Error ทุกตัวใช้รูปแบบเดียวกัน:
 | เกิน quota หน้า/วัน | 429 | `DAILY_PAGE_QUOTA_EXCEEDED` |
 | เกิน quota ทั้งระบบ/วัน | 429 | `GLOBAL_QUOTA_EXCEEDED` |
 | ไม่พบเอกสาร หรือไม่ใช่เจ้าของ | 404 | `DOCUMENT_NOT_FOUND` |
+| ไม่มี text layer (PDF สแกน) | 422 | `NO_TEXT_LAYER` |
+| ยังไม่มี summary | 404 | `SUMMARY_NOT_FOUND` |
+| เรียก reprocess ขณะ queued/processing | 409 | `DOCUMENT_BUSY` |
+| AI provider ล้มเหลวถาวร/ครบ retry | 422 (*) | `AI_PROVIDER_ERROR` |
+| อ่าน/เขียน object storage ไม่ได้ | 503 | `STORAGE_ERROR` |
+| enqueue งานไม่สำเร็จ | — (*) | `QUEUE_TIMEOUT` |
+| งานค้างนานเกินกำหนด | — (*) | `PROCESSING_TIMEOUT` |
+
+> (*) error จาก worker จะบันทึกใน `documents.error_code` และเห็นผ่าน `GET /{id}` หรือ `GET /{id}/status`
 
 - ตรวจ magic bytes `%PDF-` ก่อนเปิดด้วย PyMuPDF
 - ชื่อไฟล์ถูก sanitize (ตัด path, control characters, จำกัด 255 ตัวอักษร)
 - เก็บไฟล์ที่ key `documents/{user_id}/{document_id}.pdf`
-- เอกสารถูกสร้างด้วยสถานะ `queued` — การประมวลผลจริงจะเริ่มใน Phase 4
+- อัปโหลดสำเร็จจะ enqueue งาน Celery ทันที (`queued`)
 - `GET /{id}/status` จะ mark เป็น `failed` อัตโนมัติเมื่อ `queued` เกิน 30 นาที หรือ `processing` เกิน 15 นาที
 - Ownership ใช้ `404` แทน `403` เพื่อไม่ยืนยันการมีอยู่ของเอกสารของผู้ใช้อื่น
+
+### PDF Processing & Summary
+
+ขั้นตอนใน worker (`app.workers.tasks.process_document_task`):
+
+1. **Atomic claim** — `UPDATE ... WHERE status = 'queued' RETURNING ...`; ถ้าไม่มี row แสดงว่างานซ้ำ/ถูกยกเลิก → จบแบบ no-op
+2. ดาวน์โหลด PDF จาก S3
+3. PyMuPDF สกัดข้อความแยกหน้า; ถ้าข้อความรวมน้อยกว่า `MIN_TEXT_LENGTH` → `NO_TEXT_LAYER` (permanent)
+4. ส่งข้อความ (ตัดที่ `MAX_SUMMARY_CHARS`) ให้ Gemini ด้วย `responseSchema` (JSON structured output)
+5. Validate ด้วย Pydantic (`summary`, `key_points`) แล้ว UPSERT ลง `summaries`
+6. เปลี่ยนสถานะเป็น `completed` พร้อม `processed_at`
+
+Retry policy:
+
+| ประเภท | ตัวอย่าง | การจัดการ |
+|---|---|---|
+| Transient | Gemini 429/5xx, network, storage timeout | กลับเป็น `queued`, backoff 30s → 120s → 300s |
+| Permanent | `NO_TEXT_LAYER`, `INVALID_PDF`, `TOO_MANY_PAGES` | `failed` ทันที ไม่ retry |
+| ครบ `MAX_JOB_ATTEMPTS` | ยังล้มเหลว | `failed` + `AI_PROVIDER_ERROR` หรือ `STORAGE_ERROR` |
+
+- `POST /{id}/reprocess` รีเซ็ต attempt/error แล้ว enqueue ใหม่; summary เดิมยังอ่านได้จนกว่าผลใหม่จะสำเร็จ
+- Summary เก็บ 1 แถวต่อเอกสาร (`UNIQUE(document_id)`) และ cascade เมื่อลบเอกสาร
 
 ---
 
@@ -336,16 +390,16 @@ Error ทุกตัวใช้รูปแบบเดียวกัน:
 Project1/
 ├── backend/
 │   ├── app/
-│   │   ├── api/v1/          # health, auth, users routers
+│   │   ├── api/v1/          # health, auth, users, documents routers
 │   │   ├── core/            # config, logging, errors, security
-│   │   ├── models/          # users, refresh_tokens
+│   │   ├── models/          # users, refresh_tokens, documents, summaries
 │   │   ├── schemas/         # Pydantic request/response models
-│   │   ├── services/        # health, storage, auth, rate limit, documents
-│   │   ├── workers/         # Celery app (tasks จะเพิ่มใน Phase 4)
+│   │   ├── services/        # health, storage, auth, documents, pdf, gemini
+│   │   ├── workers/         # Celery app + process_document_task
 │   │   ├── database.py      # SQLAlchemy engine/session
 │   │   └── main.py
-│   ├── alembic/             # migrations (0001_auth, 0002_documents)
-│   ├── tests/               # health + auth + documents integration tests
+│   ├── alembic/             # migrations (0001_auth, 0002_documents, 0003_summaries)
+│   ├── tests/               # health + auth + documents + processing integration tests
 │   ├── Dockerfile
 │   ├── requirements.txt
 │   └── pyproject.toml
@@ -380,10 +434,12 @@ cd ..\frontend
 npm.cmd run build
 ```
 
-Phase 1–3 มี 29 tests ครอบคลุม liveness/readiness, error envelope, auth ทั้งหมด
-(register, login, cookie, refresh rotation, reuse detection, logout, rate limit)
-และการจัดการเอกสาร (upload, magic bytes, ขนาด, จำนวนหน้า, quota 3 ระดับ,
+Phase 1–4 มี 41 tests ครอบคลุม liveness/readiness, error envelope, auth ทั้งหมด
+(register, login, cookie, refresh rotation, reuse detection, logout, rate limit),
+การจัดการเอกสาร (upload, magic bytes, ขนาด, จำนวนหน้า, quota 3 ระดับ,
 list/detail/status/file/delete, ownership isolation, ชื่อไฟล์, stale timeout)
+และการประมวลผล PDF (text extraction, text layer ว่าง, Gemini parser, retry,
+atomic claim, duplicate delivery, reprocess, summary isolation, enqueue failure)
 โดยใช้ฐานข้อมูลแยก `documind_test`, Redis DB 15 และ bucket แยก `documind-test-files`
 เป้าหมาย coverage ≥ 70% จะเริ่มบังคับใน CI ที่ Phase 6
 
@@ -396,8 +452,8 @@ list/detail/status/file/delete, ownership isolation, ชื่อไฟล์, s
 | 1 | Project setup, health checks, Docker, frontend shell | ✅ |
 | 2 | Database models + Authentication (JWT rotation) | ✅ |
 | 3 | Document upload + storage + ownership | ✅ |
-| 4 | PDF processing + AI summary | ถัดไป |
-| 5 | Action item extraction + Task management | ยังไม่เริ่ม |
+| 4 | PDF processing + AI summary | ✅ |
+| 5 | Action item extraction + Task management | ถัดไป |
 | 6 | Testing, CI/CD, deployment, portfolio docs | ยังไม่เริ่ม |
 | 7 | v1.1 RAG Chat with PDF (pgvector) | ยังไม่เริ่ม |
 | 8 | v1.2 Automation Notifications (Celery Beat) | ยังไม่เริ่ม |

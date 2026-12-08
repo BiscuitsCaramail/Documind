@@ -106,7 +106,9 @@ def _drop_test_database():
 @pytest.fixture(autouse=True)
 def _clean_state():
     with engine.begin() as connection:
-        connection.execute(text("TRUNCATE TABLE documents, refresh_tokens, users CASCADE"))
+        connection.execute(
+            text("TRUNCATE TABLE summaries, documents, refresh_tokens, users CASCADE")
+        )
 
     redis_client = redis.Redis.from_url(TEST_REDIS_URL)
     redis_client.flushdb()

@@ -18,7 +18,9 @@ from app.schemas.document import (
     DocumentStatusResponse,
     DocumentUploadResponse,
 )
-from app.services import document_service, storage_service
+from app.schemas.summary import SummaryResponse
+from app.services import document_processing, document_service, storage_service
+from app.workers.tasks import process_document_task
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +38,25 @@ DocumentStatus = Literal["queued", "processing", "completed", "failed"]
 def _content_disposition(filename: str) -> str:
     fallback = filename.encode("ascii", "ignore").decode().replace('"', "") or "document.pdf"
     return f"inline; filename=\"{fallback}\"; filename*=UTF-8''{quote(filename)}"
+
+
+def _enqueue_or_fail(db: Session, document: Document) -> Document:
+    """Queue processing; a broker failure is visible as failed/QUEUE_TIMEOUT."""
+    try:
+        process_document_task.delay(str(document.id))
+    except Exception:
+        logger.exception(
+            "enqueue_failed",
+            extra={"extra_fields": {"document_id": str(document.id)}},
+        )
+        document_processing.mark_failed(
+            db,
+            document.id,
+            "QUEUE_TIMEOUT",
+            "The document could not be queued for processing. Please try again.",
+        )
+        db.refresh(document)
+    return document
 
 
 @router.get("", response_model=DocumentListResponse)
@@ -77,6 +98,8 @@ def upload_document(
     finally:
         prepared.file.close()
 
+    document = _enqueue_or_fail(db, document)
+
     logger.info(
         "document_uploaded",
         extra={
@@ -85,6 +108,7 @@ def upload_document(
                 "document_id": str(document.id),
                 "file_size": document.file_size,
                 "page_count": document.page_count,
+                "status": document.status,
             }
         },
     )
@@ -113,6 +137,43 @@ def get_document_status(
 ) -> Document:
     document = document_service.get_document_or_404(db, user.id, document_id)
     return document_service.apply_stale_transitions(db, document)
+
+
+@router.get("/{document_id}/summary", response_model=SummaryResponse)
+def get_document_summary(
+    document_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> SummaryResponse:
+    document = document_service.get_document_or_404(db, user.id, document_id)
+    summary = document_processing.get_summary(db, document.id)
+    if summary is None:
+        raise AppError("SUMMARY_NOT_FOUND", "Summary is not available yet", 404)
+    return SummaryResponse.model_validate(summary)
+
+
+@router.post(
+    "/{document_id}/reprocess",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=DocumentResponse,
+)
+def reprocess_document(
+    document_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Document:
+    document = document_service.get_document_or_404(db, user.id, document_id)
+    if document.status not in {"completed", "failed"}:
+        raise AppError("DOCUMENT_BUSY", "Document is currently processing", 409)
+
+    document = document_processing.reset_for_reprocess(db, document)
+    document = _enqueue_or_fail(db, document)
+
+    logger.info(
+        "document_reprocess_requested",
+        extra={"extra_fields": {"user_id": str(user.id), "document_id": str(document.id)}},
+    )
+    return document
 
 
 @router.get("/{document_id}/file")

@@ -6,6 +6,7 @@ celery_app = Celery(
     "documind",
     broker=settings.REDIS_URL,
     backend=settings.REDIS_URL,
+    include=["app.workers.tasks"],
 )
 
 celery_app.conf.update(
@@ -18,6 +19,7 @@ celery_app.conf.update(
     task_acks_late=True,
     worker_prefetch_multiplier=1,
     broker_connection_retry_on_startup=True,
+    # Processing must never outlive the status endpoint's 15-minute timeout.
+    task_soft_time_limit=settings.PROCESSING_TIMEOUT_MINUTES * 60 - 60,
+    task_time_limit=settings.PROCESSING_TIMEOUT_MINUTES * 60,
 )
-
-# Document processing tasks are registered in Phase 4.

@@ -3,8 +3,8 @@
 > **Purpose:** ไฟล์นี้สรุปสถานะโปรเจกต์ทั้งหมด เพื่อให้ developer หรือ AI session ใหม่ทำงานต่อได้ทันทีโดยไม่ต้องย้อนอ่านประวัติ conversation
 >
 > **Last updated:** 2026-12-08
-> **Current phase:** Phase 3 — Document Upload & Storage ✅ เสร็จสมบูรณ์
-> **Next phase:** Phase 4 — PDF Processing & AI Summary
+> **Current phase:** Phase 4 — PDF Processing & AI Summary ✅ เสร็จสมบูรณ์ (รอ `GEMINI_API_KEY` เพื่อทดสอบ summary จริง)
+> **Next phase:** Phase 5 — AI Task Extraction & Task Management
 
 ---
 
@@ -19,20 +19,23 @@
 | Phase 1 — Project Setup | ✅ เสร็จ |
 | Phase 2 — Database & Authentication | ✅ เสร็จ |
 | Phase 3 — Document Upload & Storage | ✅ เสร็จ |
-| Phase 4 — PDF Processing & AI Summary | ⏳ ยังไม่เริ่ม |
-| Backend tests | ✅ 29 passed |
+| Phase 4 — PDF Processing & AI Summary | ✅ เสร็จ |
+| Phase 5 — AI Task Extraction & Task Management | ⏳ ยังไม่เริ่ม |
+| Backend tests | ✅ 41 passed |
 | Ruff lint/format | ✅ ผ่าน |
 | Frontend build/lint | ✅ ผ่าน |
 | Docker services | ✅ API, PostgreSQL, Redis, S3Mock, Worker healthy |
 | Frontend dev server | ❌ หยุดอยู่ (ต้องรันเอง) |
 
-**เกณฑ์ผ่าน Phase 3 ที่ตรวจแล้ว:**
-- อัปโหลด PDF ผ่าน HTTP จริงได้ (`202`)
-- List / Detail / Status / File / Delete ใช้งานได้
-- Object ใน S3 หายจริงหลังลบเอกสาร
-- user A ไม่เห็น/แก้ไขเอกสารของ user B (`404`)
-- magic bytes, ขนาด, จำนวนหน้า และ quota ทั้ง 3 ระดับถูกบังคับใช้
-- `/api/v1/health/ready` = `200 ok`
+**เกณฑ์ผ่าน Phase 4 ที่ตรวจแล้ว:**
+- Worker รับงานจาก Redis และประมวลผลจริงใน Docker
+- Atomic claim ป้องกันการประมวลผลซ้ำ (duplicate delivery = no-op)
+- PDF ที่มี text layer → `processing` → (มี key) `completed` + summary
+- PDF สแกน/ไม่มี text layer → `failed` + `NO_TEXT_LAYER` โดยไม่เรียก AI
+- Transient error → กลับเป็น `queued` พร้อม backoff, ครบ 3 ครั้ง → `failed AI_PROVIDER_ERROR`
+- `GET /summary` และ `POST /reprocess` ทำงาน + ownership isolation
+- Automated tests ครอบคลุม processing 12 tests
+- รอทดสอบจริง: ตั้ง `GEMINI_API_KEY` แล้วอัปโหลด PDF ปกติต้องได้ summary ภาษาไทย
 
 ---
 
@@ -129,7 +132,7 @@ docker compose exec api alembic upgrade head
 
 ```powershell
 docker compose exec api alembic current
-# ต้องได้ 0002_documents (head)
+# ต้องได้ 0003_summaries (head)
 ```
 
 ### 4.6 ตรวจ readiness
@@ -209,20 +212,26 @@ C:\Project1\
 │   │   │   └── security.py          # Argon2, JWT, refresh token hash
 │   │   ├── models\
 │   │   │   ├── document.py          # documents
+│   │   │   ├── summary.py           # summaries (1:1 กับ document)
 │   │   │   ├── user.py              # users
 │   │   │   └── refresh_token.py     # refresh_tokens
 │   │   ├── schemas\
 │   │   │   ├── auth.py
 │   │   │   ├── document.py
-│   │   │   └── health.py
+│   │   │   ├── health.py
+│   │   │   └── summary.py
 │   │   ├── services\
 │   │   │   ├── auth_service.py      # register/login/rotate/revoke
+│   │   │   ├── document_processing.py # claim/status/summary upsert
 │   │   │   ├── document_service.py  # upload validation, quota, ownership
+│   │   │   ├── gemini_service.py    # REST call + structured output
 │   │   │   ├── health_service.py
+│   │   │   ├── pdf_service.py       # PyMuPDF extract + text layer check
 │   │   │   ├── rate_limit.py        # Redis fixed-window
 │   │   │   └── storage_service.py   # boto3 S3 upload/get/delete
 │   │   ├── workers\
-│   │   │   └── celery_app.py
+│   │   │   ├── celery_app.py        # config + include tasks
+│   │   │   └── tasks.py             # process_document_task
 │   │   ├── database.py              # SQLAlchemy engine/session/Base
 │   │   └── main.py
 │   ├── alembic\
@@ -230,13 +239,15 @@ C:\Project1\
 │   │   ├── script.py.mako
 │   │   └── versions\
 │   │       ├── 0001_auth.py
-│   │       └── 0002_documents.py
+│   │       ├── 0002_documents.py
+│   │       └── 0003_summaries.py
 │   ├── alembic.ini
 │   ├── tests\
 │   │   ├── conftest.py              # test DB + Redis + S3 bucket fixtures
 │   │   ├── test_auth.py
 │   │   ├── test_documents.py
-│   │   └── test_health.py
+│   │   ├── test_health.py
+│   │   └── test_processing.py
 │   ├── Dockerfile
 │   ├── requirements.txt
 │   └── pyproject.toml
@@ -355,18 +366,65 @@ C:\Project1\
 - เอกสารของคนอื่นตอบ `404 DOCUMENT_NOT_FOUND` (ไม่ยืนยันการมีอยู่)
 - Status endpoint ทำ lazy timeout: `queued` > 30 นาที หรือ `processing` > 15 นาที → `failed`
 - Delete: ลบ DB ก่อน แล้วลบ object; ถ้าลบ object พลาดจะ log `orphan_object` โดยไม่ rollback
-- เอกสารถูกสร้างสถานะ `queued` — ยังไม่ enqueue จนถึง Phase 4
+- อัปโหลดสำเร็จจะ enqueue `documents.process` ทันที (ถ้า enqueue ไม่ได้ → `failed QUEUE_TIMEOUT`)
 
 **Tests**
 - 15 tests ใน `test_documents.py`
 - ครอบคลุม upload, list/detail/status/file, magic bytes, ขนาด, จำนวนหน้า, quota 3 ระดับ, ownership isolation, delete object, filename sanitize, stale timeout, pagination
 
-### 7.4 Frontend Status
+### 7.4 Phase 4 — PDF Processing & AI Summary ✅
+
+**Database**
+- `summaries` model + Alembic migration `0003_summaries`
+- `UNIQUE(document_id)`, FK → `documents.id ON DELETE CASCADE`
+- `key_points` เป็น JSONB (array ของ string)
+
+**Celery worker**
+- `process_document_task` (`documents.process`) ลงทะเบียนใน `app.workers.celery_app`
+- Atomic claim: `UPDATE ... WHERE status='queued' RETURNING storage_key, attempt_count`
+- ถ้า claim ไม่ได้ (งานซ้ำ/ถูกยกเลิก) → no-op
+- `task_acks_late=True`, `worker_prefetch_multiplier=1`
+- `task_soft_time_limit` / `task_time_limit` ผูกกับ `PROCESSING_TIMEOUT_MINUTES`
+
+**PDF extraction**
+- `pdf_service.extract_text` ใช้ PyMuPDF เปิดจาก bytes
+- ตรวจ `needs_pass` → `INVALID_PDF`
+- ข้อความรวม < `MIN_TEXT_LENGTH` → `NO_TEXT_LAYER`
+- สร้าง text พร้อม marker `[Page N]` และตัดที่ `MAX_SUMMARY_CHARS`
+
+**Gemini**
+- เรียก REST ตรงด้วย `httpx` (ไม่เพิ่ม SDK) ไปที่ `GEMINI_API_BASE`
+- ใช้ `responseMimeType=application/json` + `responseSchema` (summary, key_points)
+- Timeout `GEMINI_TIMEOUT_SECONDS`
+- Validate ด้วย `SummaryPayload` (Pydantic) — summary ต้องไม่ว่าง, key_points 1–20
+- รองรับ response ที่ห่อด้วย ```json หรือมีข้อความล้อม
+
+**Retry policy**
+- Transient: Gemini 429/5xx, network, output ผิดรูปแบบ, exception อื่น → กลับเป็น `queued`
+- Backoff 30s → 120s → 300s (ตาม `attempt_count`)
+- ครบ `MAX_JOB_ATTEMPTS` (3) → `failed` + `AI_PROVIDER_ERROR` (หรือ `STORAGE_ERROR` ถ้าต้นเหตุจาก storage)
+- Permanent: `NO_TEXT_LAYER`, `INVALID_PDF`, `TOO_MANY_PAGES` → `failed` ทันที
+- Key ว่าง/`replace_me` หรือ Gemini ตอบ 4xx → `AIPermanentError` → `failed AI_PROVIDER_ERROR`
+
+**API**
+- `GET /api/v1/documents/{id}/summary` → 200 / `404 SUMMARY_NOT_FOUND`
+- `POST /api/v1/documents/{id}/reprocess` → 202
+  - อนุญาตเฉพาะ `completed` / `failed`; `queued`/`processing` → `409 DOCUMENT_BUSY`
+  - รีเซ็ต attempt/error แล้ว enqueue ใหม่
+  - Summary เดิมยังอ่านได้จนกว่าผลใหม่จะสำเร็จ
+
+**Tests**
+- 12 tests ใน `test_processing.py`
+- ครอบคลุม extract/text layer, Gemini parser, missing key, success + summary,
+  permanent failure, retry until max, reprocess update, busy 409, duplicate delivery no-op,
+  summary isolation, enqueue failure, stale processing timeout
+
+### 7.5 Frontend Status
 
 - Overview page แสดงสถานะ API/PostgreSQL/Redis/S3 storage
-- อัปเดตข้อความ phase เป็น Phase 3 และชี้ Phase 4 เป็นขั้นถัดไป
-- **ยังไม่มีหน้า Login/Register หรือ Documents UI** — งานที่ผ่านมาเป็น backend ตาม checklist
-- หน้า auth/documents UI จะทำในงาน frontend ของ Phase ถัดไป
+- อัปเดตข้อความ phase เป็น Phase 4 และชี้ Phase 5 เป็นขั้นถัดไป
+- **ยังไม่มีหน้า Login/Register, Documents UI หรือ Summary polling** — งานที่ผ่านมาเป็น backend ตาม checklist
+- Frontend ที่เกี่ยวกับ auth/documents/summary จะทำในงาน frontend ของ Phase ถัดไป
 
 ---
 
@@ -416,7 +474,21 @@ C:\Project1\
 
 Indexes: `(user_id, created_at DESC)`, `(status)`
 
-### 8.4 Migration Commands
+### 8.4 `summaries`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | UUID PK | `gen_random_uuid()` |
+| `document_id` | UUID FK → documents.id | UNIQUE, ON DELETE CASCADE |
+| `summary` | TEXT | |
+| `key_points` | JSONB | array ของ string, default `[]` |
+| `model_name` | VARCHAR(100) | เช่น `gemini-2.5-flash` |
+| `created_at` / `updated_at` | TIMESTAMPTZ | |
+
+- 1 เอกสารมี summary ได้ 1 แถว (UPSERT ด้วย `ON CONFLICT (document_id)`)
+- v1.0 ไม่เก็บประวัติ summary เวอร์ชันเก่า
+
+### 8.5 Migration Commands
 
 ```powershell
 cd C:\Project1
@@ -554,7 +626,7 @@ Cookie: refresh_token=<token>
 }
 ```
 
-Error codes ที่มีใน Phase 2–3:
+Error codes ที่มีใน Phase 2–4:
 
 | Code | HTTP | ความหมาย |
 |---|---|---|
@@ -577,6 +649,12 @@ Error codes ที่มีใน Phase 2–3:
 | `GLOBAL_QUOTA_EXCEEDED` | 429 | เกิน quota ทั้งระบบ/วัน |
 | `DOCUMENT_NOT_FOUND` | 404 | ไม่พบหรือไม่ใช่เจ้าของ |
 | `STORAGE_ERROR` | 503 | อ่าน/เขียน object storage ไม่ได้ |
+| `NO_TEXT_LAYER` | 422 | PDF ไม่มีข้อความให้สกัด |
+| `SUMMARY_NOT_FOUND` | 404 | ยังไม่มี summary สำหรับเอกสารนี้ |
+| `DOCUMENT_BUSY` | 409 | reprocess ขณะ queued/processing |
+| `AI_PROVIDER_ERROR` | 422 | Gemini ล้มเหลวถาวรหรือครบ retry (เก็บใน document) |
+| `QUEUE_TIMEOUT` | — | enqueue ไม่สำเร็จ (เก็บใน document) |
+| `PROCESSING_TIMEOUT` | — | งานค้างนานเกินกำหนด (เก็บใน document) |
 
 ### 9.9 Documents
 
@@ -586,6 +664,8 @@ Error codes ที่มีใน Phase 2–3:
 | POST | `/documents` | 202 |
 | GET | `/documents/{id}` | 200 |
 | GET | `/documents/{id}/status` | 200 |
+| GET | `/documents/{id}/summary` | 200 |
+| POST | `/documents/{id}/reprocess` | 202 |
 | GET | `/documents/{id}/file` | 200 |
 | DELETE | `/documents/{id}` | 204 |
 
@@ -613,7 +693,22 @@ Response `202`:
 - List รองรับ `page`, `page_size` (1–100) และ `status`
 - File endpoint ตอบ `Content-Type: application/pdf`, `Content-Disposition: inline`, `Cache-Control: private, no-store`
 - Delete ลบ record แล้วลบ object; ถ้า object ลบไม่ได้จะ log `orphan_object`
-- เอกสารใหม่เป็น `queued` และจะถูกประมวลผลใน Phase 4
+- เอกสารใหม่เป็น `queued` และถูก enqueue ให้ worker ทันที
+
+**Summary response (200):**
+
+```json
+{
+  "document_id": "uuid",
+  "summary": "สรุปเนื้อหา 3-6 ประโยค",
+  "key_points": ["ประเด็นที่ 1", "ประเด็นที่ 2"],
+  "model_name": "gemini-2.5-flash",
+  "created_at": "2026-12-08T12:00:00Z",
+  "updated_at": "2026-12-08T12:00:00Z"
+}
+```
+
+**Reprocess (202):** ใช้ได้เฉพาะ `completed`/`failed`; คืน document ที่ `status=queued`
 
 ---
 
@@ -646,8 +741,15 @@ Template: `C:\Project1\.env.example`
 | `DAILY_FILE_QUOTA` | `10` | ไฟล์/ผู้ใช้/วัน (Asia/Bangkok) |
 | `DAILY_PAGE_QUOTA` | `200` | หน้า/ผู้ใช้/วัน |
 | `GLOBAL_DAILY_FILE_QUOTA` | `100` | ไฟล์ทั้งระบบ/วัน |
-| `PROCESSING_TIMEOUT_MINUTES` | `15` | ใช้ตรวจ stale status |
+| `PROCESSING_TIMEOUT_MINUTES` | `15` | ใช้ตรวจ stale status + Celery time limit |
 | `QUEUE_TIMEOUT_MINUTES` | `30` | ใช้ตรวจ stale status |
+| `GEMINI_API_KEY` | ต้องตั้งเอง | ว่าง/`replace_me` → งาน fail `AI_PROVIDER_ERROR` |
+| `GEMINI_MODEL` | `gemini-2.5-flash` | |
+| `GEMINI_API_BASE` | `https://generativelanguage.googleapis.com/v1beta` | |
+| `GEMINI_TIMEOUT_SECONDS` | `60` | |
+| `MAX_SUMMARY_CHARS` | `60000` | ตัดข้อความก่อนส่ง AI |
+| `MIN_TEXT_LENGTH` | `50` | ต่ำกว่านี้ = `NO_TEXT_LAYER` |
+| `MAX_JOB_ATTEMPTS` | `3` | จำนวนครั้งก่อน mark `failed` |
 
 ภายใน Docker Compose จะ override:
 - `DATABASE_URL` → host `postgres`
@@ -672,7 +774,10 @@ cd backend
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-ผลปัจจุบัน: **29 passed**
+ผลปัจจุบัน: **41 passed**
+
+> processing tests ใช้ mock Gemini (`monkeypatch`) จึงไม่ต้องใช้ API key จริง
+> แต่ live end-to-end summary ต้องตั้ง `GEMINI_API_KEY` ใน `.env` ก่อน
 
 ### 11.2 Lint / format
 
@@ -786,8 +891,8 @@ Dockerfile ยัง copy `app`, `alembic`, `alembic.ini` เข้า image ส
    - ลดปัญหา file lock / sync กับ `node_modules`, `.venv`, Docker volumes
    - สร้าง venv ใหม่หลังย้าย
 
-6. **Phase 2 และ Phase 3 เป็น backend-only ตาม checklist**
-   - หน้า Login/Register และ Documents UI ยังไม่ทำ
+6. **Phase 2–4 เป็น backend-only ตาม checklist**
+   - หน้า Login/Register, Documents UI และ Summary polling ยังไม่ทำ
    - Frontend UI จะมาในงาน frontend ถัดไป
 
 7. **Rate limiter เป็น fixed window จาก request แรก**
@@ -804,9 +909,22 @@ Dockerfile ยัง copy `app`, `alembic`, `alembic.ini` เข้า image ส
    - ลบเอกสารแล้ว quota คืนให้ผู้ใช้ (นับจาก row ที่มีอยู่)
    - ตรวจหลังทราบจำนวนหน้า ตามลำดับในแผน
 
-10. **Upload ยังไม่ enqueue Celery ใน Phase 3**
-    - เอกสารถูกสร้างเป็น `queued` เท่านั้น
-    - การ enqueue/ประมวลผลเป็นงานของ Phase 4
+10. **Upload enqueue Celery ตั้งแต่ Phase 4**
+    - ถ้า enqueue ล้มเหลว จะ mark `failed` + `QUEUE_TIMEOUT` แทนปล่อยค้าง `queued`
+    - worker ใช้ atomic claim; duplicate delivery เป็น no-op
+
+11. **ไม่ใช้ Gemini SDK — เรียก REST ด้วย `httpx`**
+    - ลด dependency และคุม `responseSchema` ได้ตรง
+    - เลือก pin `pymupdf==1.26.7` แทน 2.x เพราะ 2.x ลาก `onnxruntime`/`pymupdf4llm` ที่ไม่จำเป็น
+
+12. **Retry ด้วย Celery `retry` + DB `attempt_count`**
+    - backoff 30/120/300 วินาที, สูงสุด `MAX_JOB_ATTEMPTS`
+    - permanent error ไม่ retry
+    - summary เดิมคงอยู่ระหว่าง reprocess
+
+13. **Worker time limit อิง `PROCESSING_TIMEOUT_MINUTES`**
+    - soft limit = 14 นาที, hard limit = 15 นาที
+    - ช่วยไม่ให้สถานะ `processing` ค้างเกินที่ status endpoint ยอมรับ
 
 ---
 
@@ -826,95 +944,107 @@ Dockerfile ยัง copy `app`, `alembic`, `alembic.ini` เข้า image ส
 
 ---
 
-## 15. Next Phase — Phase 4: PDF Processing & AI Summary
+## 15. Next Phase — Phase 5: AI Task Extraction & Task Management
 
 ### 15.1 Scope ตามแผน
 
-- [ ] Celery worker + Redis ประมวลผลจริงใน Docker
-- [ ] Atomic claim + status transition (`queued` → `processing` → `completed`/`failed`)
-- [ ] PyMuPDF สกัดข้อความแยกหน้า
-- [ ] ตรวจ text layer (ไม่มีข้อความ → `NO_TEXT_LAYER`)
-- [ ] Gemini summary + key points (structured output)
-- [ ] Pydantic validation + retry policy
-- [ ] `summaries` model + migration
-- [ ] `GET /documents/{id}/summary` และ `POST /documents/{id}/reprocess`
+- [ ] Prompt + structured output สำหรับ Action Items
+- [ ] Date normalization (พ.ศ. → ค.ศ., relative, timezone)
+- [ ] `tasks` model + migration `0004_tasks`
+- [ ] Task drafts + confirm / bulk confirm
+- [ ] Task CRUD + transition rules
+- [ ] `GET /documents/{id}/tasks`
+- [ ] Frontend Task pages + draft review (ยังไม่เริ่ม UI)
 
-**เกณฑ์ผ่าน:** อัปโหลด PDF ที่มี text layer แล้วได้ summary + key points จริง
-และเอกสารที่ไม่มี text layer ถูก mark เป็น `failed` พร้อม `NO_TEXT_LAYER`
+**เกณฑ์ผ่าน:** extraction ผ่านเกณฑ์ข้อ 11.2, draft ไม่ซ้ำหลัง reprocess,
+transition ที่ผิดถูก reject ด้วย `422 INVALID_STATUS_TRANSITION`
 
-### 15.2 Atomic claim (สำคัญ)
+### 15.2 ตาราง `tasks`
 
-```sql
-UPDATE documents
-SET status = 'processing',
-    processing_started_at = now(),
-    attempt_count = attempt_count + 1,
-    updated_at = now()
-WHERE id = :document_id
-  AND status = 'queued'
-RETURNING id, storage_key, attempt_count;
-```
-
-- ถ้าไม่มี row คืนมา → งานซ้ำ/ถูกยกเลิก → จบแบบ no-op
-- ป้องกันการประมวลผลซ้ำเมื่อ Celery ส่งข้อความซ้ำ
-
-### 15.3 Retry policy
-
-| ประเภท | ตัวอย่าง | การจัดการ |
-|---|---|---|
-| Transient | Gemini 429/5xx, network, storage timeout | `status='queued'`, backoff 30s → 120s → 300s (สูงสุด 3 ครั้ง) |
-| Permanent | `NO_TEXT_LAYER`, `INVALID_PDF`, `TOO_MANY_PAGES` | `failed` ทันที ไม่ retry |
-
-- ครบ 3 ครั้งยังไม่สำเร็จ → `failed` + `AI_PROVIDER_ERROR`
-- ทุก failure ต้องบันทึก `error_code` และ `error_message`
-- `apply_stale_transitions` ที่มีอยู่แล้วจะจัดการ timeout ตอน poll status
-
-### 15.4 ตาราง `summaries` (ตามแผน)
-
-| Column | Type | Notes |
+| Field | Type | หมายเหตุ |
 |---|---|---|
 | `id` | UUID PK | |
-| `document_id` | UUID FK → documents, UNIQUE | ON DELETE CASCADE |
-| `summary` | TEXT | |
-| `key_points` | JSONB | array ของ string |
-| `model_name` | VARCHAR(100) | เช่น `gemini-2.5-flash` |
+| `user_id` | UUID FK → users | ON DELETE CASCADE |
+| `document_id` | UUID FK → documents NULL | **ON DELETE SET NULL** |
+| `title` | VARCHAR(255) | |
+| `description` | TEXT | |
+| `priority` | VARCHAR(10) | CHECK `low/medium/high` |
+| `due_date` | TIMESTAMPTZ NULL | เก็บ UTC |
+| `status` | VARCHAR(20) | CHECK `draft/pending/in_progress/done/cancelled` |
+| `source_page` | INTEGER NULL | |
+| `confirmed_at` | TIMESTAMPTZ NULL | |
+| `completed_at` | TIMESTAMPTZ NULL | |
 | `created_at` / `updated_at` | TIMESTAMPTZ | |
 
-- Summary UPSERT ด้วย `INSERT ... ON CONFLICT (document_id) DO UPDATE`
-- v1.0 ไม่เก็บ summary เวอร์ชันเก่า
+Index: `(user_id, status, due_date)`, `(document_id)`
 
-### 15.5 Endpoints ที่ต้องเพิ่ม
+### 15.3 กฎการลบเอกสาร (application-level)
+
+FK ตั้งได้ค่าเดียว จึงต้องแยก logic ใน transaction เดียว:
+
+1. ตรวจ ownership
+2. `DELETE FROM tasks WHERE document_id = :id AND status = 'draft'`
+3. `DELETE FROM documents WHERE id = :id` (summary CASCADE, task อื่น SET NULL)
+4. ลบ object ใน storage
+5. ถ้าข้อ 4 ล้มเหลว → log `orphan_object` ไม่ rollback
+
+### 15.4 Date normalization
+
+- AI คืน `YYYY-MM-DD` (ค.ศ.) เท่านั้น
+- แปลง พ.ศ. → ค.ศ. (2569 → 2026) ทั้งใน prompt และ validation
+- วันที่เดี่ยว → 23:59:59 Asia/Bangkok แล้วเก็บเป็น UTC
+- วันที่สัมพัทธ์ ("สัปดาห์หน้า", "สิ้นเดือน") → `due_date = null`
+  และต่อท้าย description ด้วย `(ระบุในเอกสาร: "<ข้อความเดิม>")`
+- ห้ามเดา deadline; ปีต้องอยู่ในช่วง 2000–2100
+- วันที่ในอดีตอนุญาต (frontend แสดงป้าย "เลยกำหนด")
+
+### 15.5 Transition ที่อนุญาต
+
+| จาก | ไปได้ |
+|---|---|
+| `draft` | `pending` (confirm เท่านั้น), `cancelled` |
+| `pending` | `in_progress`, `done`, `cancelled` |
+| `in_progress` | `done`, `pending`, `cancelled` |
+| `done` | `in_progress` (reopen) |
+| `cancelled` | `pending` (reopen) |
+
+- `POST /tasks` สร้างเป็น `pending` เสมอ (client ตั้ง `draft` เองไม่ได้)
+- `POST /tasks/{id}/confirm` → `draft` เป็น `pending` + `confirmed_at`
+- `done` ตั้ง `completed_at`
+- ผิด transition → `422 INVALID_STATUS_TRANSITION`
+
+### 15.6 Endpoints ที่ต้องเพิ่ม
 
 | Method | Endpoint | Success |
 |---|---|---|
-| GET | `/documents/{id}/summary` | 200 |
-| POST | `/documents/{id}/reprocess` | 202 |
+| GET | `/documents/{id}/tasks` | 200 |
+| GET | `/tasks` | 200 |
+| POST | `/tasks` | 201 |
+| GET | `/tasks/{id}` | 200 |
+| POST | `/tasks/{id}/confirm` | 200 |
+| POST | `/tasks/confirm-bulk` | 200 |
+| PATCH | `/tasks/{id}` | 200 |
+| DELETE | `/tasks/{id}` | 204 |
 
-Reprocess:
-- อนุญาตเฉพาะ `completed` / `failed`; ถ้า `queued`/`processing` → `409 DOCUMENT_BUSY`
-- ลบเฉพาะ Task draft (เมื่อมี tasks ใน Phase 5)
-- คง Summary เดิมไว้จนกว่าผลใหม่จะสำเร็จ
-- รีเซ็ต `attempt_count`, `processing_started_at`, `error_code`, `error_message`
-- ตั้ง `status='queued'` แล้ว enqueue
+### 15.7 Reprocess flow
 
-### 15.6 Libraries ที่ต้องเพิ่ม
+- ลบเฉพาะ Task `draft` ของเอกสารนั้นก่อนสร้างชุดใหม่
+- Task ที่ `pending` ขึ้นไปต้องไม่หาย
+- Summary เดิมคงอยู่จนผลใหม่สำเร็จ
+- ต้องมี test ว่า reprocess ไม่สร้าง draft ซ้ำ
 
-- `google-genai` (Gemini SDK รุ่นปัจจุบัน)
-- ใช้ `pymupdf` ที่ติดตั้งแล้วสำหรับ extract text
-- อาจต้องเพิ่ม `tenacity` หรือเขียน retry เองใน Celery task
+### 15.8 Implementation order ที่แนะนำ
 
-### 15.7 Implementation order ที่แนะนำ
-
-1. `summaries` model + migration `0003_summaries`
-2. `app/services/pdf_service.py` (extract text, ตรวจ text layer)
-3. `app/services/gemini_service.py` + Pydantic schema ของผลลัพธ์
-4. `app/workers/tasks.py` + atomic claim
-5. Enqueue จาก upload (แก้ `document_service.create_document` หรือ endpoint)
-6. `GET summary` + `POST reprocess`
-7. Tests: mock Gemini, text layer ว่าง, retry, reprocess, busy 409
+1. `tasks` model + migration `0004_tasks`
+2. `app/schemas/task.py` + validation วันที่/priority/transition
+3. `app/services/task_service.py` (CRUD, confirm, bulk, transition)
+4. `app/services/task_extraction.py` (Gemini + structured output + date normalize)
+5. ต่อ extraction เข้า `process_document_task` หลัง summary สำเร็จ
+6. เพิ่ม router `/tasks` และ `/documents/{id}/tasks`
+7. Tests: extraction, date conversion, transition, bulk confirm, reprocess draft cleanup
 8. อัปเดต README + Overview UI
 
-> ก่อนเริ่ม Phase 4 ตรวจว่า `GEMINI_API_KEY` ใช้งานได้จริง และ worker container เห็น env ครบ
+> ก่อนเริ่ม Phase 5 ควรตั้ง `GEMINI_API_KEY` จริงและทดสอบ summary live ให้ผ่านก่อน
 
 ---
 
@@ -968,11 +1098,12 @@ docker compose down
 - [ ] Docker Desktop เปิดและ daemon พร้อม
 - [ ] `C:\Project1\.env` มีอยู่จริงและมี secret ครบ
 - [ ] `docker compose ps` → ทุก service healthy
-- [ ] `docker compose exec api alembic current` → `0002_documents (head)`
+- [ ] `docker compose exec api alembic current` → `0003_summaries (head)`
 - [ ] `Invoke-RestMethod http://localhost:8000/api/v1/health/ready` → `ok`
-- [ ] `cd backend; .\.venv\Scripts\python.exe -m pytest -q` → 29 passed
+- [ ] `cd backend; .\.venv\Scripts\python.exe -m pytest -q` → 41 passed
 - [ ] `cd frontend; npm.cmd run build` → ผ่าน
-- [ ] อ่านหัวข้อ 15 (Phase 4 scope) ก่อนเริ่ม
+- [ ] ตั้ง `GEMINI_API_KEY` ใน `.env` และอัปโหลด PDF ปกติเพื่อทดสอบ summary live
+- [ ] อ่านหัวข้อ 15 (Phase 5 scope) ก่อนเริ่ม
 
 ---
 
@@ -1014,4 +1145,4 @@ Remote: ไม่มี (local repo)
 
 ---
 
-**Handoff พร้อมใช้งาน — เริ่ม Phase 4 ได้เลย**
+**Handoff พร้อมใช้งาน — เริ่ม Phase 5 ได้เลย**

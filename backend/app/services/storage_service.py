@@ -55,6 +55,15 @@ def open_pdf(storage_key: str):
     return response["Body"]
 
 
+def download_pdf_bytes(storage_key: str) -> bytes:
+    """Download a stored PDF into memory for processing."""
+    body = open_pdf(storage_key)
+    try:
+        return body.read()
+    finally:
+        body.close()
+
+
 def delete_pdf(storage_key: str) -> None:
     """Delete a stored PDF. Callers decide whether failures are fatal."""
     client = build_s3_client()
