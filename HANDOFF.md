@@ -14,7 +14,7 @@
 |---|---|
 | Project location | `C:\Project1` |
 | Git branch | `main` |
-| HEAD commit | `6f1b4d7 feat: implement phase 3 document upload and storage` |
+| HEAD commit | `00f7f80 feat: implement phase 4 pdf processing and ai summary` |
 | Working tree | สะอาด (ไม่มีไฟล์ค้าง) |
 | Phase 1 — Project Setup | ✅ เสร็จ |
 | Phase 2 — Database & Authentication | ✅ เสร็จ |
@@ -1110,6 +1110,7 @@ docker compose down
 ## 18. Git History
 
 ```text
+00f7f80 feat: implement phase 4 pdf processing and ai summary
 6f1b4d7 feat: implement phase 3 document upload and storage
 a9ce40e docs: add phase 2 handoff document
 fab4aaf feat: implement phase 2 authentication
