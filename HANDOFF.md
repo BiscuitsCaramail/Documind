@@ -14,7 +14,7 @@
 |---|---|
 | Project location | `C:\Project1` |
 | Git branch | `main` |
-| HEAD commit | `fab4aaf feat: implement phase 2 authentication` |
+| HEAD commit | `6f1b4d7 feat: implement phase 3 document upload and storage` |
 | Working tree | สะอาด (ไม่มีไฟล์ค้าง) |
 | Phase 1 — Project Setup | ✅ เสร็จ |
 | Phase 2 — Database & Authentication | ✅ เสร็จ |
@@ -979,6 +979,7 @@ docker compose down
 ## 18. Git History
 
 ```text
+6f1b4d7 feat: implement phase 3 document upload and storage
 a9ce40e docs: add phase 2 handoff document
 fab4aaf feat: implement phase 2 authentication
 7141210 docs: update project structure root name
