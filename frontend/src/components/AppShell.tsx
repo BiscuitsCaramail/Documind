@@ -118,7 +118,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/25">
             DocuMind AI v0.1.0
           </p>
-          <p className="mt-1 text-[11px] text-white/30">Phase 1 of 8 · Project setup</p>
+          <p className="mt-1 text-[11px] text-white/30">Phase 2 of 8 · Authentication</p>
         </div>
       </aside>
 
@@ -131,7 +131,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </span>
           </div>
           <span className="rounded-full border border-line bg-white px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
-            Phase 1 / 8
+            Phase 2 / 8
           </span>
         </header>
 

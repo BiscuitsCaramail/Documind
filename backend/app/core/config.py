@@ -31,8 +31,11 @@ class Settings(BaseSettings):
     JWT_SECRET: str = "replace_me_at_least_32_bytes"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    REFRESH_COOKIE_NAME: str = "refresh_token"
     COOKIE_SECURE: bool = False
-    COOKIE_DOMAIN: str = "localhost"
+    COOKIE_DOMAIN: str = ""
+    RATE_LIMIT_LOGIN_PER_MINUTE: int = 5
+    RATE_LIMIT_REFRESH_PER_MINUTE: int = 10
 
     # Database / Queue
     DATABASE_URL: str = "postgresql+psycopg://postgres:postgres@localhost:5432/documind"

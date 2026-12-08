@@ -23,7 +23,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 
 ---
 
-## Current Status — Phase 1
+## Current Status — Phase 2
 
 | รายการ | สถานะ |
 |---|---|
@@ -34,11 +34,19 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 | React + TypeScript + Tailwind CSS + Router + TanStack Query | ✅ |
 | หน้า Overview แสดงสถานะ services แบบ real-time (poll 15s) | ✅ |
 | `.env.example`, `.gitignore`, `.dockerignore`, README | ✅ |
-| Automated tests สำหรับ health endpoints | ✅ |
+| SQLAlchemy models: `users`, `refresh_tokens` | ✅ |
+| Alembic migration แรก (`0001_auth`) | ✅ |
+| Register / Login / Refresh / Logout / Me | ✅ |
+| Argon2 + JWT + HttpOnly refresh cookie + rotation | ✅ |
+| Refresh token reuse detection (revoke ทั้ง family) | ✅ |
+| Rate limit ด้วย Redis: login 5/นาที, refresh 10/นาที ต่อ IP | ✅ |
+| Automated tests: auth flow + rate limit (14 tests) | ✅ |
 
-**เกณฑ์ผ่าน Phase 1:** `docker compose up` แล้ว `/api/v1/health/ready` ตอบ `200` และ Frontend แสดงสถานะ connected
+**เกณฑ์ผ่าน Phase 1:** `docker compose up` แล้ว `/api/v1/health/ready` ตอบ `200` และ Frontend แสดงสถานะ connected — **ผ่านแล้ว**
 
-Phase ถัดไป: **Phase 2 — Database & Authentication** (ยังไม่เริ่ม)
+**เกณฑ์ผ่าน Phase 2:** auth tests ผ่านทั้งหมด, login ผิด 6 ครั้งได้ `429`, refresh ใช้ซ้ำไม่ได้ — **ผ่านแล้ว**
+
+Phase ถัดไป: **Phase 3 — Document Upload & Storage** (ยังไม่เริ่ม)
 
 ---
 
@@ -51,8 +59,9 @@ Phase ถัดไป: **Phase 2 — Database & Authentication** (ยังไ�
 | Routing / Server state | React Router + TanStack Query |
 | Backend | Python 3.12 + FastAPI |
 | Validation | Pydantic v2 / pydantic-settings |
-| ORM / Migration | SQLAlchemy 2.0 (sync) + Alembic (Phase 2) |
+| ORM / Migration | SQLAlchemy 2.0 (sync) + Alembic |
 | Database | PostgreSQL 16 |
+| Auth | Argon2 (pwdlib) + JWT (PyJWT) + HttpOnly refresh cookie |
 | AI | Google Gemini API (Phase 4) |
 | PDF | PyMuPDF (Phase 3) |
 | Background jobs | Celery + Redis |
@@ -62,7 +71,7 @@ Phase ถัดไป: **Phase 2 — Database & Authentication** (ยังไ�
 
 ---
 
-## Architecture (Phase 1)
+## Architecture (Phase 2)
 
 ```text
 ┌─────────────────────────────┐
@@ -73,7 +82,7 @@ Phase ถัดไป: **Phase 2 — Database & Authentication** (ยังไ�
                ▼
 ┌─────────────────────────────┐
 │      FastAPI (Backend)      │
-│  /health · /health/ready    │
+│  /health · /auth · /me      │
 └───┬───────────┬─────────────┘
     │           │
     │           ├──────────────► PostgreSQL 16
@@ -114,6 +123,9 @@ Copy-Item .env.example .env
 ```powershell
 docker compose up -d --build
 docker compose ps
+
+# สร้าง/อัปเดตตารางฐานข้อมูล (ทำครั้งแรก และทุกครั้งที่มี migration ใหม่)
+docker compose exec api alembic upgrade head
 ```
 
 บริการที่เปิด:
@@ -178,6 +190,12 @@ Backend อ่าน `.env` จาก root โดยอัตโนมัติ 
 | `S3_ENDPOINT_URL` | `http://localhost:9090` | S3Mock endpoint (dev) |
 | `S3_BUCKET` | `documind-files` | Bucket เก็บ PDF |
 | `JWT_SECRET` | ต้องตั้งเอง ≥ 32 bytes | ลงนาม JWT |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | อายุ access token |
+| `REFRESH_TOKEN_EXPIRE_DAYS` | `7` | อายุ refresh token |
+| `COOKIE_SECURE` | `false` (dev) | บังคับ HTTPS สำหรับ cookie |
+| `COOKIE_DOMAIN` | ว่าง (host-only) | ตั้งเฉพาะเมื่อ frontend/API คนละ subdomain |
+| `RATE_LIMIT_LOGIN_PER_MINUTE` | `5` | จำนวน login ต่อ IP ต่อนาที |
+| `RATE_LIMIT_REFRESH_PER_MINUTE` | `10` | จำนวน refresh ต่อ IP ต่อนาที |
 | `FRONTEND_ORIGIN` | `http://localhost:5173` | CORS |
 | `MAX_UPLOAD_SIZE_MB` | `20` | ขนาดไฟล์สูงสุด |
 | `MAX_PDF_PAGES` | `100` | จำนวนหน้าสูงสุด |
@@ -187,12 +205,45 @@ Backend อ่าน `.env` จาก root โดยอัตโนมัติ 
 
 ---
 
-## API (ที่มีใน Phase 1)
+## API (Phase 1–2)
+
+### Health
 
 | Method | Endpoint | คำอธิบาย |
 |---|---|---|
 | GET | `/api/v1/health` | Liveness — ตอบ 200 ทันทีถ้า process ทำงาน |
 | GET | `/api/v1/health/ready` | Readiness — ตรวจ PostgreSQL, Redis, S3 storage |
+
+### Authentication
+
+| Method | Endpoint | Success | คำอธิบาย |
+|---|---|---|---|
+| POST | `/api/v1/auth/register` | 201 | สมัครสมาชิก (email ไม่สนตัวพิมพ์) |
+| POST | `/api/v1/auth/login` | 200 | เข้าสู่ระบบ + set refresh cookie |
+| POST | `/api/v1/auth/refresh` | 200 | ออก access token ใหม่ + rotate refresh |
+| POST | `/api/v1/auth/logout` | 204 | เพิกถอน refresh token + ลบ cookie |
+| GET | `/api/v1/me` | 200 | ข้อมูลผู้ใช้ปัจจุบัน (ต้องใช้ Bearer token) |
+
+- Access token อายุ 15 นาที ส่งใน `Authorization: Bearer <token>`
+- Refresh token เป็น opaque token เก็บเฉพาะ SHA-256 hash ใน DB และส่งผ่าน HttpOnly cookie (`Path=/api/v1/auth`)
+- Refresh token ใช้ได้ครั้งเดียว — ถ้านำตัวเก่ามาใช้ซ้ำ ระบบจะ revoke token ทั้ง family และตอบ `401 REFRESH_TOKEN_REUSED`
+- Login เกิน 5 ครั้ง/นาที/IP → `429 RATE_LIMITED`; refresh เกิน 10 ครั้ง/นาที/IP → `429`
+
+**Login response (200):**
+
+```json
+{
+  "access_token": "eyJ...",
+  "token_type": "bearer",
+  "expires_in": 900,
+  "user": {
+    "id": "uuid",
+    "name": "Test User",
+    "email": "user@example.com",
+    "created_at": "2026-12-08T11:00:00Z"
+  }
+}
+```
 
 **Readiness response (200):**
 
@@ -232,14 +283,16 @@ Error ทุกตัวใช้รูปแบบเดียวกัน:
 Project1/
 ├── backend/
 │   ├── app/
-│   │   ├── api/v1/          # health router (auth/documents/tasks ใน Phase ถัดไป)
-│   │   ├── core/            # config, logging, error handlers
-│   │   ├── schemas/         # Pydantic response models
-│   │   ├── services/        # health checks, S3 client
+│   │   ├── api/v1/          # health, auth, users routers
+│   │   ├── core/            # config, logging, errors, security
+│   │   ├── models/          # users, refresh_tokens
+│   │   ├── schemas/         # Pydantic request/response models
+│   │   ├── services/        # health, storage, auth, rate limit
 │   │   ├── workers/         # Celery app (tasks จะเพิ่มใน Phase 4)
-│   │   ├── database.py      # SQLAlchemy engine/session (รอ models ใน Phase 2)
+│   │   ├── database.py      # SQLAlchemy engine/session
 │   │   └── main.py
-│   ├── tests/
+│   ├── alembic/             # migrations (0001_auth)
+│   ├── tests/               # health + auth integration tests
 │   ├── Dockerfile
 │   ├── requirements.txt
 │   └── pyproject.toml
@@ -261,16 +314,22 @@ Project1/
 ## Tests & Quality
 
 ```powershell
+# auth integration tests ต้องมี PostgreSQL + Redis จาก Docker
+docker compose up -d postgres redis
+
 cd backend
+.\.venv\Scripts\python.exe -m alembic upgrade head
 .\.venv\Scripts\python.exe -m pytest
-.\.venv\Scripts\ruff.exe check .
-.\.venv\Scripts\ruff.exe format --check .
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m ruff format --check .
 
 cd ..\frontend
 npm run build
 ```
 
-Phase 1 มี test สำหรับ liveness, readiness (ok/degraded) และ error envelope
+Phase 2 มี 14 tests ครอบคลุม liveness/readiness, error envelope, register, duplicate email,
+login, cookie, `/me`, refresh rotation, reuse detection, logout และ rate limit
+(login 5/นาที, refresh 10/นาที) โดยใช้ฐานข้อมูลแยก `documind_test`
 เป้าหมาย coverage ≥ 70% จะเริ่มบังคับใน CI ที่ Phase 6
 
 ---
@@ -280,8 +339,8 @@ Phase 1 มี test สำหรับ liveness, readiness (ok/degraded) แล�
 | Phase | ขอบเขต | สถานะ |
 |---|---|---|
 | 1 | Project setup, health checks, Docker, frontend shell | ✅ |
-| 2 | Database models + Authentication (JWT rotation) | ถัดไป |
-| 3 | Document upload + storage + ownership | ยังไม่เริ่ม |
+| 2 | Database models + Authentication (JWT rotation) | ✅ |
+| 3 | Document upload + storage + ownership | ถัดไป |
 | 4 | PDF processing + AI summary | ยังไม่เริ่ม |
 | 5 | Action item extraction + Task management | ยังไม่เริ่ม |
 | 6 | Testing, CI/CD, deployment, portfolio docs | ยังไม่เริ่ม |
