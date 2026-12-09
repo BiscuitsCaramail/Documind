@@ -14,7 +14,7 @@
 |---|---|
 | Project location | `C:\Project1` |
 | Git branch | `main` |
-| HEAD commit | `f109ef8 feat: implement phase 5 task extraction and management` |
+| HEAD commit | `5900eac chore: add phase 6 ci coverage ai eval and docs` |
 | Working tree | สะอาด (ไม่มีไฟล์ค้าง) |
 | Phase 1 — Project Setup | ✅ เสร็จ |
 | Phase 2 — Database & Authentication | ✅ เสร็จ |
@@ -1202,6 +1202,7 @@ docker compose down
 ## 18. Git History
 
 ```text
+5900eac chore: add phase 6 ci coverage ai eval and docs
 f109ef8 feat: implement phase 5 task extraction and management
 ccb6a4c chore: switch to gemini 3.5 flash and record live phase 4 test
 cca9f5b docs: record phase 4 in handoff
