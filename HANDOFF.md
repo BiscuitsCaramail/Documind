@@ -14,7 +14,7 @@
 |---|---|
 | Project location | `C:\Project1` |
 | Git branch | `main` |
-| HEAD commit | `00f7f80 feat: implement phase 4 pdf processing and ai summary` |
+| HEAD commit | `f109ef8 feat: implement phase 5 task extraction and management` |
 | Working tree | สะอาด (ไม่มีไฟล์ค้าง) |
 | Phase 1 — Project Setup | ✅ เสร็จ |
 | Phase 2 — Database & Authentication | ✅ เสร็จ |
@@ -1198,6 +1198,9 @@ docker compose down
 ## 18. Git History
 
 ```text
+f109ef8 feat: implement phase 5 task extraction and management
+ccb6a4c chore: switch to gemini 3.5 flash and record live phase 4 test
+cca9f5b docs: record phase 4 in handoff
 00f7f80 feat: implement phase 4 pdf processing and ai summary
 6f1b4d7 feat: implement phase 3 document upload and storage
 a9ce40e docs: add phase 2 handoff document
