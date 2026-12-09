@@ -37,7 +37,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 | PostgreSQL 16, Redis 7, S3-compatible storage ผ่าน Docker Compose | ✅ |
 | Dockerfile เดียวใช้ทั้ง API และ Worker | ✅ |
 | React + TypeScript + Tailwind CSS + Router + TanStack Query | ✅ |
-| หน้า Overview แสดงสถานะ services แบบ real-time (poll 15s) | ✅ |
+| หน้า System health แสดงสถานะ services แบบ real-time (poll 15s) | ✅ |
 | `.env.example`, `.gitignore`, `.dockerignore`, README | ✅ |
 | SQLAlchemy models: `users`, `refresh_tokens` | ✅ |
 | Alembic migration แรก (`0001_auth`) | ✅ |
@@ -69,6 +69,9 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 | AI evaluation fixtures 10 ไฟล์ + `scripts/eval_ai.py` | ✅ |
 | Architecture + ER diagram (`docs/architecture.md`) | ✅ |
 | Deployment guide + production checklist (`docs/deployment.md`) | ✅ |
+| Frontend UI v1.0: Login/Register, Dashboard, Documents, Detail, Tasks, System health | ✅ |
+| PDF viewer ด้วย `pdfjs-dist` (page nav + zoom + fit width) | ✅ |
+| Protected routes + refresh single-flight + access token ใน memory | ✅ |
 | Production deploy + Demo URL | ⏳ รอ credentials/บัญชี platform |
 
 **เกณฑ์ผ่าน Phase 1:** `docker compose up` แล้ว `/api/v1/health/ready` ตอบ `200` และ Frontend แสดงสถานะ connected — **ผ่านแล้ว**
@@ -81,8 +84,8 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 
 **เกณฑ์ผ่าน Phase 5:** extraction ผ่านเกณฑ์ข้อ 11.2, draft ไม่ซ้ำหลัง reprocess, transition ที่ผิดถูก reject — **ผ่านแล้ว** (live test: PDF 2 หน้า → `completed`, ได้ 4 task drafts, due date 2027-03-15 → `16:59:59Z`, `draft → done` = `422 INVALID_STATUS_TRANSITION`, reprocess ได้ draft ชุดใหม่ 4 รายการโดยไม่ทวีคูณ และ task ที่ยืนยันแล้วยังอยู่)
 
-**เกณฑ์ผ่าน Phase 6:** tests ครบ + coverage ≥ 70%, CI เขียว, AI eval ผ่านเกณฑ์, เอกสาร architecture/ER/deployment ครบ — **ผ่านแล้ว** (ดู [docs/ai-eval.md](docs/ai-eval.md))
-ส่วน production deploy + Demo URL: **รอเลือก platform และ credentials** (ดู [docs/deployment.md](docs/deployment.md))
+**เกณฑ์ผ่าน Phase 6:** tests ครบ + coverage ≥ 70%, CI เขียว, AI eval ผ่านเกณฑ์, เอกสาร architecture/ER/deployment ครบ — **เกือบผ่าน** (tests/coverage/CI/docs ผ่านแล้ว; AI eval รอ Gemini quota รอบถัดไป — ดู [docs/ai-eval.md](docs/ai-eval.md))
+ส่วน Frontend UI v1.0 และ production deploy + Demo URL: UI เสร็จแล้ว; deploy **รอเลือก platform และ credentials** (ดู [docs/deployment.md](docs/deployment.md))
 
 ---
 
@@ -94,6 +97,29 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 | [docs/ai-eval.md](docs/ai-eval.md) | ผลประเมินคุณภาพ AI จาก fixtures 10 ไฟล์ |
 | [docs/deployment.md](docs/deployment.md) | Production checklist และขั้นตอน deploy |
 | [HANDOFF.md](HANDOFF.md) | บันทึกการทำงานและเกณฑ์ผ่านแต่ละ Phase |
+
+---
+
+## Frontend UI v1.0
+
+| Route | หน้า | ความสามารถ |
+|---|---|---|
+| `/login`, `/register` | Auth | validation, แสดง error จาก `error.code` เป็นภาษาไทย |
+| `/` | Dashboard | นับเอกสาร/งาน, กำหนดส่งถัดไป, เอกสารล่าสุด |
+| `/documents` | My Documents | อัปโหลด PDF (drag & drop + progress), กรองสถานะ, แบ่งหน้า, ลบ |
+| `/documents/:id` | Document Detail | PDF viewer, summary + key points, task drafts (confirm/bulk), confirmed tasks, reprocess/delete |
+| `/tasks` | My Tasks | กรองตามสถานะ, สร้าง/แก้ไข/ลบ, เปลี่ยนสถานะ, confirm draft |
+| `/system` | System health | สถานะ API/PostgreSQL/Redis/S3 (poll 15s) |
+| `*` | Not Found | 404 |
+
+**กฎการเรียก API ฝั่ง frontend**
+
+- TanStack Query จัดการ server state และ cache invalidation
+- Access token เก็บใน memory (React context) ไม่เขียนลง `localStorage`
+- เจอ `401` → refresh แบบ single-flight (คำขอพร้อมกันรอ promise เดียว) แล้ว retry ครั้งเดียว
+- Poll ทุก 3 วินาทีเฉพาะเอกสารสถานะ `queued` / `processing` และหยุดเมื่อจบ
+- ข้อความ error map จาก `error.code` เป็นภาษาไทย (`src/lib/errors.ts`)
+- PDF preview ใช้ `pdfjs-dist` บน canvas (ไม่พึ่ง PDF plugin ของเบราว์เซอร์)
 
 ---
 
@@ -123,6 +149,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 | Frontend | React 19 + TypeScript + Vite |
 | Styling | Tailwind CSS v4 |
 | Routing / Server state | React Router + TanStack Query |
+| PDF viewer | pdfjs-dist (canvas, worker bundle) |
 | Backend | Python 3.12 + FastAPI |
 | Validation | Pydantic v2 / pydantic-settings |
 | ORM / Migration | SQLAlchemy 2.0 (sync) + Alembic |
@@ -223,8 +250,8 @@ npm install
 npm run dev
 ```
 
-เปิด http://localhost:5173 — หน้า Overview จะแสดงสถานะ FastAPI, PostgreSQL, Redis และ S3 storage
-ถ้า API ยังไม่พร้อม จะมีคำแนะนำให้รัน `docker compose up -d`
+เปิด http://localhost:5173 — ระบบจะพาไปหน้า Login (ถ้ายังไม่เข้าสู่ระบบ)
+หรือ Dashboard (ถ้ามี refresh cookie อยู่แล้ว) ดูสถานะ backend ได้ที่หน้า System health
 
 ### 5. หยุดระบบ
 
@@ -503,11 +530,13 @@ Project1/
 │   └── pyproject.toml
 ├── frontend/
 │   └── src/
-│       ├── components/      # AppShell, ServiceCard, StatusPill, Brand
+│       ├── components/      # AppShell, PdfViewer, TaskCard, dialogs, guards, badges
+│       ├── context/         # AuthContext (access token in memory)
 │       ├── hooks/           # useHealth
-│       ├── pages/           # Overview, NotFound
-│       ├── services/        # fetch wrapper
-│       └── types/
+│       ├── lib/             # error code → ข้อความไทย, วันที่/ตัวเลข format
+│       ├── pages/           # Auth, Dashboard, Documents, DocumentDetail, Tasks, SystemHealth, NotFound
+│       ├── services/        # api client (refresh single-flight), auth, documents, tasks
+│       └── types/           # auth / documents / tasks
 ├── docs/
 │   ├── architecture.md      # Mermaid: system, sequence, ER, lifecycle
 │   ├── ai-eval.md           # AI quality metrics + per-fixture results
@@ -577,7 +606,7 @@ cd backend
 | 3 | Document upload + storage + ownership | ✅ |
 | 4 | PDF processing + AI summary | ✅ |
 | 5 | Action item extraction + Task management | ✅ |
-| 6 | Testing, CI/CD, deployment, portfolio docs | กำลังทำ (CI + docs + eval harness เสร็จ; รอ AI quota และ production deploy) |
+| 6 | Testing, CI/CD, deployment, portfolio docs | กำลังทำ (CI + docs + eval harness + Frontend UI v1.0 เสร็จ; รอ AI quota และ production deploy) |
 | 7 | v1.1 RAG Chat with PDF (pgvector) | ยังไม่เริ่ม |
 | 8 | v1.2 Automation Notifications (Celery Beat) | ยังไม่เริ่ม |
 

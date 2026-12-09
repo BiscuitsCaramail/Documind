@@ -3,7 +3,7 @@
 > **Purpose:** ไฟล์นี้สรุปสถานะโปรเจกต์ทั้งหมด เพื่อให้ developer หรือ AI session ใหม่ทำงานต่อได้ทันทีโดยไม่ต้องย้อนอ่านประวัติ conversation
 >
 > **Last updated:** 2026-12-09
-> **Current phase:** Phase 6 — Testing, CI, Deployment & Portfolio (กำลังทำ)
+> **Current phase:** Phase 6 — Testing, CI, Deployment & Portfolio (Frontend UI v1.0 เสร็จ)
 > **Next phase:** Production deploy + Demo URL, แล้วต่อ Phase 7 (RAG Chat)
 
 ---
@@ -14,22 +14,23 @@
 |---|---|
 | Project location | `C:\Project1` |
 | Git branch | `main` |
-| HEAD commit | `5900eac chore: add phase 6 ci coverage ai eval and docs` |
-| Working tree | สะอาด (ไม่มีไฟล์ค้าง) |
+| HEAD commit | `ac8041e feat: build frontend ui v1.0 with auth documents and tasks` + docs commit ตามหลัง |
+| Working tree | สะอาดหลัง commit งาน frontend |
 | Phase 1 — Project Setup | ✅ เสร็จ |
 | Phase 2 — Database & Authentication | ✅ เสร็จ |
 | Phase 3 — Document Upload & Storage | ✅ เสร็จ |
 | Phase 4 — PDF Processing & AI Summary | ✅ เสร็จ |
 | Phase 5 — AI Task Extraction & Task Management | ✅ เสร็จ |
-| Phase 6 — Testing, CI, Deployment & Portfolio | 🟡 กำลังทำ (CI + docs + eval harness เสร็จ; รอ AI quota/deploy) |
+| Phase 6 — Testing, CI, Deployment & Portfolio | 🟡 กำลังทำ (CI + docs + eval harness + Frontend UI v1.0 เสร็จ; รอ AI quota/deploy) |
+| Frontend UI v1.0 | ✅ Login/Register, Dashboard, Documents, Detail (PDF viewer), Tasks, System health, 404 |
 | Backend tests | ✅ 53 passed |
 | Coverage | ✅ 92.8% (gate 70%) |
 | CI workflow | ✅ `.github/workflows/ci.yml` (ยังไม่ push เพราะไม่มี remote) |
 | AI evaluation | 🟡 harness + 10 fixtures เสร็จ; รอ Gemini quota รอบถัดไป |
 | Ruff lint/format | ✅ ผ่าน |
-| Frontend build/lint | ✅ ผ่าน |
-| Docker services | ✅ API, PostgreSQL, Redis, S3Mock, Worker healthy |
-| Frontend dev server | ❌ หยุดอยู่ (ต้องรันเอง) |
+| Frontend build/lint | ✅ ผ่าน (lint เหลือ warnings จาก React hook rules) |
+| Docker services | ✅ API, PostgreSQL, Redis, S3Mock healthy; worker หยุดเพื่อคงเอกสาร demo `queued` |
+| Frontend dev server | ✅ รันที่ `http://localhost:5173` (background) |
 
 **เกณฑ์ผ่าน Phase 4 ที่ตรวจแล้ว:**
 - Worker รับงานจาก Redis และประมวลผลจริงใน Docker
@@ -69,13 +70,20 @@ Docker containers กำลังทำงาน:
 | PostgreSQL | `documind-postgres` | healthy | 5432 |
 | Redis | `documind-redis` | healthy | 6379 |
 | S3Mock | `documind-s3mock` | healthy | 9090 |
-| Celery Worker | `documind-worker` | running | — |
+| Celery Worker | `documind-worker` | stopped (เพื่อคงเอกสาร demo สถานะ `queued`) | — |
 
 URLs:
 - API: http://localhost:8000
 - Swagger UI: http://localhost:8000/docs
 - Readiness: http://localhost:8000/api/v1/health/ready
-- Frontend: http://localhost:5173 (ยังไม่รัน)
+- Frontend: http://localhost:5173 (รันใน background)
+
+**Demo account (seed ใน dev DB):** `demo@documind.dev` / `DemoPass123!`
+- 3 เอกสาร: `completed` + summary/tasks, `failed NO_TEXT_LAYER`, `queued`
+- 6 tasks (2 draft, 3 active, 1 done)
+
+> Worker หยุดอยู่โดยตั้งใจ: `docker compose stop worker`
+> เปิดกลับด้วย `docker compose start worker` เมื่อต้องการประมวลผลเอกสารใหม่
 
 ---
 
@@ -275,11 +283,15 @@ C:\Project1\
 │   └── pyproject.toml
 ├── frontend\
 │   ├── src\
-│   │   ├── components\              # AppShell, ServiceCard, StatusPill, Brand
+│   │   ├── components\              # AppShell, PdfViewer, TaskCard, TaskFormDialog, dialogs, guards
+│   │   ├── context\                 # AuthContext (access token in memory)
 │   │   ├── hooks\                   # useHealth
-│   │   ├── pages\                   # Overview, NotFound
-│   │   ├── services\                # fetch wrapper
-│   │   └── types\
+│   │   ├── lib\                     # errors (รหัส error → ไทย), format (วันที่/ตัวเลข)
+│   │   ├── pages\                   # AuthPage, Dashboard, Documents, DocumentDetail, Tasks, SystemHealth, NotFound
+│   │   ├── services\                # api, auth, documents, tasks
+│   │   ├── types\                   # auth, documents, tasks
+│   │   ├── App.tsx                  # routes + guards
+│   │   └── main.tsx
 │   └── package.json
 ├── docker-compose.yml
 ├── .env                             # gitignored — มี secret จริง
@@ -306,7 +318,7 @@ C:\Project1\
 - boto3 S3 client (path-style, รองรับ S3Mock/R2/S3)
 - Celery app + worker เชื่อม Redis
 - React 19 + TypeScript + Vite + Tailwind v4 + React Router + TanStack Query
-- หน้า Overview แสดงสถานะ services แบบ real-time (poll ทุก 15 วินาที)
+- หน้า System health แสดงสถานะ services แบบ real-time (poll ทุก 15 วินาที)
 - Docker Compose: postgres, redis, s3mock, api, worker
 - Dockerfile เดียวใช้ทั้ง API และ Worker
 - README, `.env.example`, `.gitignore`, `.dockerignore`
@@ -480,12 +492,34 @@ C:\Project1\
   confirm/bulk, transition rules, reprocess draft cleanup, delete document,
   ownership isolation และ pagination
 
-### 7.6 Frontend Status
+### 7.6 Frontend Status (UI v1.0 ✅)
 
-- Overview page แสดงสถานะ API/PostgreSQL/Redis/S3 storage
-- อัปเดตข้อความ phase เป็น Phase 5 และชี้ Phase 6 เป็นขั้นถัดไป
-- **ยังไม่มีหน้า Login/Register, Documents UI, Summary polling หรือ Tasks UI** — งานที่ผ่านมาเป็น backend ตาม checklist
-- Frontend ที่เกี่ยวกับ auth/documents/tasks จะทำในงาน frontend ของ Phase ถัดไป
+**หน้าที่มีแล้ว**
+
+| Route | หน้า | รายละเอียด |
+|---|---|---|
+| `/login`, `/register` | Auth | validation ฝั่ง client, แสดง error จาก `error.code` เป็นภาษาไทย, redirect กลับหน้าปลายทาง |
+| `/` | Dashboard | นับเอกสารตามสถานะ, งานตามสถานะ, กำหนดส่งถัดไป, เอกสารล่าสุด |
+| `/documents` | My Documents | drag & drop upload + progress, กรองสถานะ, pagination, ลบ, polling เฉพาะงานที่ยังไม่จบ |
+| `/documents/:id` | Document Detail | PDF viewer (pdfjs-dist), summary + key points, drafts confirm/bulk, confirmed list, reprocess/delete |
+| `/tasks` | My Tasks | กรองตามสถานะ, สร้าง/แก้ไข/ลบ, transition ตาม backend, confirm draft |
+| `/system` | System health | สถานะ FastAPI/PostgreSQL/Redis/S3 (poll 15s) |
+| `*` | NotFound | 404 พร้อมลิงก์กลับ Dashboard |
+
+**กติกาสำคัญที่ implement แล้ว**
+
+- `AuthProvider` ครอบทั้ง app; bootstrap ด้วย `POST /auth/refresh` ครั้งเดียวตอนเปิดแอป (กัน StrictMode double-call)
+- Access token เก็บใน memory เท่านั้น; refresh token อยู่ใน HttpOnly cookie
+- เจอ `401` → refresh single-flight (ทุกคำขอรอ promise เดียว) แล้ว retry ครั้งเดียว; refresh ล้ม → เคลียร์ session
+- Poll ทุก 3 วินาทีเฉพาะ `queued`/`processing`; ใช้ `settledStatusRef` กัน invalidate loop
+- PDF viewer ใช้ `pdfjs-dist` + worker bundle, fit-width, page nav, zoom 50–300%
+- Error ทุกจุด map จาก `error.code` ผ่าน `src/lib/errors.ts`
+
+**ยังไม่มี (ไม่อยู่ใน v1.0)**
+
+- หน้า Settings/Profile
+- Real-time updates (ใช้ polling)
+- UI สำหรับ AI evaluation หรือ admin quota
 
 ---
 
@@ -994,6 +1028,11 @@ Dockerfile ยัง copy `app`, `alembic`, `alembic.ini` เข้า image ส
     - เลือก 3.5-flash เพราะเป็นรุ่น stable และคุณภาพภาษาไทยดี
     - ถ้าเจอ `503 UNAVAILABLE` ถือเป็น transient และ retry policy จัดการให้
 
+15. **PDF preview เปลี่ยนจาก `<iframe>` เป็น `pdfjs-dist`**
+    - Chrome PDF viewer ในเบราว์เซอร์ของแอปแสดงพื้นที่ว่าง ไม่สามารถควบคุมได้
+    - ใช้ canvas render + worker แยก chunk, fit-width, page nav, zoom 50–300%
+    - โหลดเฉพาะหน้า Document Detail ด้วย `React.lazy` + `Suspense`
+
 ---
 
 ## 14. Known Issues / Gotchas
@@ -1194,14 +1233,17 @@ docker compose down
 - [ ] `Invoke-RestMethod http://localhost:8000/api/v1/health/ready` → `ok`
 - [ ] `cd backend; .\.venv\Scripts\python.exe -m pytest -q` → 53 passed
 - [ ] `cd frontend; npm.cmd run build` → ผ่าน
+- [ ] Frontend dev server ที่ `http://localhost:5173` เปิดได้ และ login ด้วย demo account
 - [ ] ตั้ง `GEMINI_API_KEY` ใน `.env` — แต่ free tier 20 requests/วัน อาจไม่พอสำหรับ eval เต็มรอบ
 - [ ] Phase 6 เหลือ production deploy + Demo URL (ต้องมีบัญชี platform และ credentials)
+- [ ] Screenshots + Demo Video (frontend UI พร้อมแล้ว)
 
 ---
 
 ## 18. Git History
 
 ```text
+ac8041e feat: build frontend ui v1.0 with auth documents and tasks
 5900eac chore: add phase 6 ci coverage ai eval and docs
 f109ef8 feat: implement phase 5 task extraction and management
 ccb6a4c chore: switch to gemini 3.5 flash and record live phase 4 test
@@ -1255,8 +1297,18 @@ Remote: ไม่มี (local repo)
 
 - [ ] Production deploy จริง + Demo URL (ต้องมีบัญชี/credentials ของ platform)
 - [ ] รัน AI eval เต็มรอบหลัง quota reset แล้วเติมตัวเลขใน README/`docs/ai-eval.md`
-- [ ] Screenshots + Demo Video (ต้องมี frontend UI ครบก่อน; ปัจจุบันมีแค่ Overview)
+- [ ] Screenshots + Demo Video (frontend UI v1.0 พร้อมแล้ว)
 - [ ] Push ขึ้น GitHub เพื่อให้ CI badge แสดงสถานะจริง
+
+### 19.3 Frontend UI v1.0 (เสร็จ 2026-12-09)
+
+- Commit `ac8041e` — Login/Register, Dashboard, Documents, DocumentDetail (pdfjs PDF viewer),
+  Tasks, System health, NotFound
+- เพิ่ม `pdfjs-dist@6.5.438`; worker ถูกแยกเป็น chunk (lazy load เฉพาะหน้า Detail)
+- Build: ~401 kB main + 448 kB PdfViewer chunk + 1.27 MB worker (gzip ~118/135 kB)
+- Lint ผ่านโดยเหลือ warnings `set-state-in-effect` และ `only-export-components` (ไม่ block build)
+- ทดสอบ browser จริงครบ: login, refresh คง session, upload validation, create/edit/delete task,
+  transition, draft confirm, failed doc error, queued doc polling, filters, logout, 404, system health
 
 ### 19.3 คำสั่งที่เกี่ยวข้อง
 
@@ -1288,7 +1340,7 @@ cd C:\Project1\backend
 
 ---
 
-## 20. Contact / References
+## 21. Contact / References
 
 - แผนหลัก: `C:\Users\Biscuits\Downloads\DocuMind_AI_Project_Summary_v1.2.md`
 - README: `C:\Project1\README.md`
@@ -1297,4 +1349,4 @@ cd C:\Project1\backend
 
 ---
 
-**Handoff พร้อมใช้งาน — เริ่ม Phase 5 ได้เลย**
+**Handoff พร้อมใช้งาน — พร้อม deploy หรือเริ่ม Phase 7**
