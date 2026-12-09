@@ -2,7 +2,7 @@
 
 **Intelligent Document & Task Automation Platform** — อ่าน สรุป และเปลี่ยนเอกสาร PDF ให้เป็นงานที่ต้องทำ
 
-> สถานะปัจจุบัน: **Phase 4 — PDF Processing & AI Summary เสร็จสมบูรณ์ (รอ GEMINI_API_KEY เพื่อทดสอบ summary จริง)**
+> สถานะปัจจุบัน: **Phase 4 — PDF Processing & AI Summary เสร็จสมบูรณ์**
 > ขอบเขตหลัก: Full Stack Portfolio + AI Automation (v1.0)
 
 ---
@@ -60,7 +60,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 
 **เกณฑ์ผ่าน Phase 3:** อัปโหลด/ดู/ลบได้, object หายจริงหลังลบ, ownership แยกผู้ใช้ชัดเจน — **ผ่านแล้ว**
 
-**เกณฑ์ผ่าน Phase 4:** PDF ปกติ → `completed` + summary, PDF สแกน → `failed` + `NO_TEXT_LAYER`, worker timeout → สถานะไม่ค้าง — **ผ่านในระดับ automated tests; การยิง Gemini จริงต้องตั้ง `GEMINI_API_KEY`**
+**เกณฑ์ผ่าน Phase 4:** PDF ปกติ → `completed` + summary, PDF สแกน → `failed` + `NO_TEXT_LAYER`, worker timeout → สถานะไม่ค้าง — **ผ่านแล้ว** (live test ด้วย `gemini-3.5-flash`: PDF 3 หน้า → `completed` + summary ภาษาไทย, PDF สแกน → `NO_TEXT_LAYER`)
 
 Phase ถัดไป: **Phase 5 — AI Task Extraction & Task Management** (ยังไม่เริ่ม)
 
@@ -222,7 +222,7 @@ Backend อ่าน `.env` จาก root โดยอัตโนมัติ 
 | `DAILY_PAGE_QUOTA` | `200` | Quota หน้า/ผู้ใช้/วัน |
 | `GLOBAL_DAILY_FILE_QUOTA` | `100` | Quota ไฟล์ทั้งระบบ/วัน |
 | `GEMINI_API_KEY` | ต้องตั้งเอง | API key สำหรับ Gemini (ว่าง/`replace_me` → งาน fail) |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | ชื่อโมเดล |
+| `GEMINI_MODEL` | `gemini-3.5-flash` | ชื่อโมเดล |
 | `GEMINI_API_BASE` | `https://generativelanguage.googleapis.com/v1beta` | REST endpoint |
 | `GEMINI_TIMEOUT_SECONDS` | `60` | Timeout ต่อครั้ง |
 | `MAX_SUMMARY_CHARS` | `60000` | จำนวนตัวอักษรสูงสุดที่ส่งให้ AI |

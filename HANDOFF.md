@@ -3,7 +3,7 @@
 > **Purpose:** ไฟล์นี้สรุปสถานะโปรเจกต์ทั้งหมด เพื่อให้ developer หรือ AI session ใหม่ทำงานต่อได้ทันทีโดยไม่ต้องย้อนอ่านประวัติ conversation
 >
 > **Last updated:** 2026-12-08
-> **Current phase:** Phase 4 — PDF Processing & AI Summary ✅ เสร็จสมบูรณ์ (รอ `GEMINI_API_KEY` เพื่อทดสอบ summary จริง)
+> **Current phase:** Phase 4 — PDF Processing & AI Summary ✅ เสร็จสมบูรณ์
 > **Next phase:** Phase 5 — AI Task Extraction & Task Management
 
 ---
@@ -35,7 +35,10 @@
 - Transient error → กลับเป็น `queued` พร้อม backoff, ครบ 3 ครั้ง → `failed AI_PROVIDER_ERROR`
 - `GET /summary` และ `POST /reprocess` ทำงาน + ownership isolation
 - Automated tests ครอบคลุม processing 12 tests
-- รอทดสอบจริง: ตั้ง `GEMINI_API_KEY` แล้วอัปโหลด PDF ปกติต้องได้ summary ภาษาไทย
+- Live test กับ Gemini จริง (`gemini-3.5-flash`): PDF 3 หน้า → `queued → processing → completed`
+  ได้ summary ภาษาไทย + key points 5 ข้อ, `GET /summary` = 200
+- Live test PDF สแกน → `failed NO_TEXT_LAYER` โดยไม่เรียก AI
+- ลบเอกสารทั้งสองแล้ว object ใน bucket เหลือ 0 รายการ
 
 ---
 
@@ -482,7 +485,7 @@ Indexes: `(user_id, created_at DESC)`, `(status)`
 | `document_id` | UUID FK → documents.id | UNIQUE, ON DELETE CASCADE |
 | `summary` | TEXT | |
 | `key_points` | JSONB | array ของ string, default `[]` |
-| `model_name` | VARCHAR(100) | เช่น `gemini-2.5-flash` |
+| `model_name` | VARCHAR(100) | เช่น `gemini-3.5-flash` |
 | `created_at` / `updated_at` | TIMESTAMPTZ | |
 
 - 1 เอกสารมี summary ได้ 1 แถว (UPSERT ด้วย `ON CONFLICT (document_id)`)
@@ -702,7 +705,7 @@ Response `202`:
   "document_id": "uuid",
   "summary": "สรุปเนื้อหา 3-6 ประโยค",
   "key_points": ["ประเด็นที่ 1", "ประเด็นที่ 2"],
-  "model_name": "gemini-2.5-flash",
+  "model_name": "gemini-3.5-flash",
   "created_at": "2026-12-08T12:00:00Z",
   "updated_at": "2026-12-08T12:00:00Z"
 }
@@ -744,7 +747,7 @@ Template: `C:\Project1\.env.example`
 | `PROCESSING_TIMEOUT_MINUTES` | `15` | ใช้ตรวจ stale status + Celery time limit |
 | `QUEUE_TIMEOUT_MINUTES` | `30` | ใช้ตรวจ stale status |
 | `GEMINI_API_KEY` | ต้องตั้งเอง | ว่าง/`replace_me` → งาน fail `AI_PROVIDER_ERROR` |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | |
+| `GEMINI_MODEL` | `gemini-3.5-flash` | |
 | `GEMINI_API_BASE` | `https://generativelanguage.googleapis.com/v1beta` | |
 | `GEMINI_TIMEOUT_SECONDS` | `60` | |
 | `MAX_SUMMARY_CHARS` | `60000` | ตัดข้อความก่อนส่ง AI |
@@ -777,7 +780,7 @@ cd backend
 ผลปัจจุบัน: **41 passed**
 
 > processing tests ใช้ mock Gemini (`monkeypatch`) จึงไม่ต้องใช้ API key จริง
-> แต่ live end-to-end summary ต้องตั้ง `GEMINI_API_KEY` ใน `.env` ก่อน
+> แต่ live end-to-end ต้องตั้ง `GEMINI_API_KEY` — ทดสอบผ่านแล้วด้วย `gemini-3.5-flash` (2026-12-09)
 
 ### 11.2 Lint / format
 
@@ -926,6 +929,13 @@ Dockerfile ยัง copy `app`, `alembic`, `alembic.ini` เข้า image ส
     - soft limit = 14 นาที, hard limit = 15 นาที
     - ช่วยไม่ให้สถานะ `processing` ค้างเกินที่ status endpoint ยอมรับ
 
+14. **เปลี่ยนโมเดลเป็น `gemini-3.5-flash` (2026-12-09)**
+    - `gemini-2.5-flash` ถูกปิดสำหรับผู้ใช้ใหม่ (API ตอบ `404 NOT_FOUND`)
+    - ตรวจรายชื่อโมเดลที่ key ใช้ได้ด้วย `GET {GEMINI_API_BASE}/models`
+    - ผลทดสอบ: `gemini-3.5-flash`, `3.6-flash`, `3.7-flash`, `3.8-flash` ให้ summary ภาษาไทยถูกต้อง
+    - เลือก 3.5-flash เพราะเป็นรุ่น stable และคุณภาพภาษาไทยดี
+    - ถ้าเจอ `503 UNAVAILABLE` ถือเป็น transient และ retry policy จัดการให้
+
 ---
 
 ## 14. Known Issues / Gotchas
@@ -941,6 +951,9 @@ Dockerfile ยัง copy `app`, `alembic`, `alembic.ini` เข้า image ส
 | Cookie ไม่ถูกส่ง | อย่าตั้ง `COOKIE_DOMAIN=localhost` ใน dev — ปล่อยว่าง |
 | Git เตือน LF → CRLF | เป็น warning ปกติของ Windows ไม่กระทบ |
 | Frontend ไม่แสดง connected | ตรวจ API ที่ 8000 และ `FRONTEND_ORIGIN` |
+| Gemini `404 model no longer available` | เปลี่ยน `GEMINI_MODEL` เป็นรุ่นที่ `GET /models` คืนมา (ปัจจุบัน `gemini-3.5-flash`) |
+| แก้ `.env` แล้วค่าไม่เปลี่ยน | ต้อง `docker compose up -d --force-recreate api worker` (restart ไม่ reload env) |
+| Gemini `503 UNAVAILABLE` | เป็น transient — retry policy จัดการเอง หรือรอแล้ว reprocess |
 
 ---
 
