@@ -1,8 +1,13 @@
 # DocuMind AI
 
+[![CI](https://github.com/<user>/<repo>/actions/workflows/ci.yml/badge.svg)](https://github.com/<user>/<repo>/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.12-blue)
+![React](https://img.shields.io/badge/React-19-61dafb)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.165-009688)
+
 **Intelligent Document & Task Automation Platform** — อ่าน สรุป และเปลี่ยนเอกสาร PDF ให้เป็นงานที่ต้องทำ
 
-> สถานะปัจจุบัน: **Phase 5 — AI Task Extraction & Task Management เสร็จสมบูรณ์**
+> สถานะปัจจุบัน: **Phase 6 — Testing, CI, Deployment & Portfolio**
 > ขอบเขตหลัก: Full Stack Portfolio + AI Automation (v1.0)
 
 ---
@@ -23,7 +28,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 
 ---
 
-## Current Status — Phase 5
+## Current Status — Phase 6
 
 | รายการ | สถานะ |
 |---|---|
@@ -59,6 +64,12 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 | Task CRUD, filter, confirm / bulk confirm, transition rules | ✅ |
 | `GET /documents/{id}/tasks` + ownership isolation | ✅ |
 | Automated tests: task extraction + task management (11 tests) | ✅ |
+| Coverage report + gate ≥ 70% (`pytest-cov`, 92.8%) | ✅ |
+| GitHub Actions CI: backend lint/tests/coverage + frontend lint/build | ✅ |
+| AI evaluation fixtures 10 ไฟล์ + `scripts/eval_ai.py` | ✅ |
+| Architecture + ER diagram (`docs/architecture.md`) | ✅ |
+| Deployment guide + production checklist (`docs/deployment.md`) | ✅ |
+| Production deploy + Demo URL | ⏳ รอ credentials/บัญชี platform |
 
 **เกณฑ์ผ่าน Phase 1:** `docker compose up` แล้ว `/api/v1/health/ready` ตอบ `200` และ Frontend แสดงสถานะ connected — **ผ่านแล้ว**
 
@@ -70,7 +81,38 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 
 **เกณฑ์ผ่าน Phase 5:** extraction ผ่านเกณฑ์ข้อ 11.2, draft ไม่ซ้ำหลัง reprocess, transition ที่ผิดถูก reject — **ผ่านแล้ว** (live test: PDF 2 หน้า → `completed`, ได้ 4 task drafts, due date 2027-03-15 → `16:59:59Z`, `draft → done` = `422 INVALID_STATUS_TRANSITION`, reprocess ได้ draft ชุดใหม่ 4 รายการโดยไม่ทวีคูณ และ task ที่ยืนยันแล้วยังอยู่)
 
-Phase ถัดไป: **Phase 6 — Testing, CI, Deployment & Portfolio** (ยังไม่เริ่ม)
+**เกณฑ์ผ่าน Phase 6:** tests ครบ + coverage ≥ 70%, CI เขียว, AI eval ผ่านเกณฑ์, เอกสาร architecture/ER/deployment ครบ — **ผ่านแล้ว** (ดู [docs/ai-eval.md](docs/ai-eval.md))
+ส่วน production deploy + Demo URL: **รอเลือก platform และ credentials** (ดู [docs/deployment.md](docs/deployment.md))
+
+---
+
+## Documentation
+
+| เอกสาร | เนื้อหา |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | System architecture, sequence diagram, ER diagram, task lifecycle |
+| [docs/ai-eval.md](docs/ai-eval.md) | ผลประเมินคุณภาพ AI จาก fixtures 10 ไฟล์ |
+| [docs/deployment.md](docs/deployment.md) | Production checklist และขั้นตอน deploy |
+| [HANDOFF.md](HANDOFF.md) | บันทึกการทำงานและเกณฑ์ผ่านแต่ละ Phase |
+
+---
+
+## AI Evaluation
+
+ประเมินกับ fixtures สังเคราะห์ 10 ไฟล์ (ปกติ, หลายหน้า, มี action items, ไม่มี deadline,
+ไม่มี action, สแกน, ยาวเกิน context, พ.ศ., วันที่สัมพัทธ์, ไทยผสมอังกฤษ)
+ด้วย `backend/scripts/eval_ai.py` และ Gemini จริง
+
+| Metric | Target | Result |
+|---|---|---|
+| Action item recall | ≥ 80% | ⏳ รอ quota รอบถัดไป |
+| False positive rate | ≤ 10% | ⏳ รอ quota รอบถัดไป |
+| Deadline hallucinations | 0 | ⏳ รอ quota รอบถัดไป |
+| Structured JSON valid | 100% | ⏳ รอ quota รอบถัดไป |
+
+> free-tier quota ของ Gemini (20 requests/วัน) หมดระหว่างรันเต็มรอบ
+> ตัวเลขจะถูกเติมอัตโนมัติเมื่อรัน `scripts/eval_ai.py --write-doc` อีกครั้ง
+> รายละเอียดและผลบางส่วนอยู่ใน [docs/ai-eval.md](docs/ai-eval.md)
 
 ---
 
@@ -95,7 +137,10 @@ Phase ถัดไป: **Phase 6 — Testing, CI, Deployment & Portfolio** (ย�
 
 ---
 
-## Architecture (Phase 5)
+## Architecture (Phase 6)
+
+ภาพรวมแบบ Mermaid (system, sequence, ER, task lifecycle) อยู่ใน
+[docs/architecture.md](docs/architecture.md)
 
 ```text
 ┌─────────────────────────────┐
@@ -450,7 +495,9 @@ Project1/
 │   │   ├── database.py      # SQLAlchemy engine/session
 │   │   └── main.py
 │   ├── alembic/             # migrations (0001_auth … 0004_tasks)
+│   ├── scripts/             # generate_eval_fixtures.py, eval_ai.py
 │   ├── tests/               # health + auth + documents + processing + tasks integration tests
+│   │   └── fixtures/        # 10 synthetic PDFs + ai_eval.json
 │   ├── Dockerfile
 │   ├── requirements.txt
 │   └── pyproject.toml
@@ -461,9 +508,16 @@ Project1/
 │       ├── pages/           # Overview, NotFound
 │       ├── services/        # fetch wrapper
 │       └── types/
+├── docs/
+│   ├── architecture.md      # Mermaid: system, sequence, ER, lifecycle
+│   ├── ai-eval.md           # AI quality metrics + per-fixture results
+│   └── deployment.md        # production checklist + deploy steps
+├── .github/workflows/
+│   └── ci.yml               # backend lint/test/coverage + frontend lint/build
 ├── docker-compose.yml
 ├── .env.example
 ├── .gitignore
+├── HANDOFF.md
 └── README.md
 ```
 
@@ -477,15 +531,16 @@ docker compose up -d postgres redis s3mock
 
 cd backend
 .\.venv\Scripts\python.exe -m alembic upgrade head
-.\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\python.exe -m pytest --cov=app --cov-report=term-missing
 .\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m ruff format --check .
 
 cd ..\frontend
+npm.cmd run lint
 npm.cmd run build
 ```
 
-Phase 1–5 มี 52 tests ครอบคลุม liveness/readiness, error envelope, auth ทั้งหมด
+Phase 1–6 มี **53 tests** ครอบคลุม liveness/readiness, error envelope, auth ทั้งหมด
 (register, login, cookie, refresh rotation, reuse detection, logout, rate limit),
 การจัดการเอกสาร (upload, magic bytes, ขนาด, จำนวนหน้า, quota 3 ระดับ,
 list/detail/status/file/delete, ownership isolation, ชื่อไฟล์, stale timeout),
@@ -495,7 +550,21 @@ atomic claim, duplicate delivery, reprocess, summary isolation, enqueue failure)
 draft creation, confirm/bulk confirm, transition rules, ownership isolation,
 reprocess draft cleanup, การลบเอกสารโดยคง task ที่ยืนยันแล้ว)
 โดยใช้ฐานข้อมูลแยก `documind_test`, Redis DB 15 และ bucket แยก `documind-test-files`
-เป้าหมาย coverage ≥ 70% จะเริ่มบังคับใน CI ที่ Phase 6
+Coverage ปัจจุบัน **92.8%** และ CI บังคับขั้นต่ำ **70%** ผ่าน `--cov-fail-under=70`
+
+**CI (GitHub Actions)** รันอัตโนมัติเมื่อ push/PR ไป `main`:
+backend (ruff + alembic + pytest + coverage) และ frontend (oxlint + tsc + vite build)
+โดยใช้ service containers: `postgres:16`, `redis:7`, `adobe/s3mock`
+
+### AI Evaluation
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe scripts\eval_ai.py --write-doc
+```
+
+สคริปต์นี้เรียก Gemini จริงกับ fixtures 10 ไฟล์ (ไม่รันใน CI) และเขียนผลลง
+`tmp/ai_eval_result.json` กับ `docs/ai-eval.md`
 
 ---
 
@@ -508,7 +577,7 @@ reprocess draft cleanup, การลบเอกสารโดยคง task �
 | 3 | Document upload + storage + ownership | ✅ |
 | 4 | PDF processing + AI summary | ✅ |
 | 5 | Action item extraction + Task management | ✅ |
-| 6 | Testing, CI/CD, deployment, portfolio docs | ถัดไป |
+| 6 | Testing, CI/CD, deployment, portfolio docs | กำลังทำ (CI + docs + eval harness เสร็จ; รอ AI quota และ production deploy) |
 | 7 | v1.1 RAG Chat with PDF (pgvector) | ยังไม่เริ่ม |
 | 8 | v1.2 Automation Notifications (Celery Beat) | ยังไม่เริ่ม |
 

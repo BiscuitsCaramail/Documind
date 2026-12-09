@@ -221,6 +221,23 @@ def test_reprocess_is_rejected_while_queued(client) -> None:
     assert response.json()["error"]["code"] == "DOCUMENT_BUSY"
 
 
+def test_reprocess_is_rejected_while_processing(client) -> None:
+    headers = _auth_headers(client)
+    document_id = uuid.UUID(_upload(client, headers))
+
+    with SessionLocal() as db:
+        document = db.get(Document, document_id)
+        assert document is not None
+        document.status = "processing"
+        document.processing_started_at = datetime.now(UTC)
+        db.commit()
+
+    response = client.post(f"/api/v1/documents/{document_id}/reprocess", headers=headers)
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "DOCUMENT_BUSY"
+
+
 def test_duplicate_delivery_is_a_noop(client, monkeypatch) -> None:
     headers = _auth_headers(client)
     payload = _fake_summary(summary="สรุปเดียว", key_points=["หนึ่ง"])

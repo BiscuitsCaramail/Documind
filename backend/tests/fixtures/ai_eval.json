@@ -1,0 +1,423 @@
+{
+  "description": "Synthetic evaluation set for DocuMind AI. Each case lists the expected action items and whether the document contains any absolute deadline.",
+  "fixtures": [
+    {
+      "file": "01_simple.pdf",
+      "label": "PDF ข้อความปกติ 1 หน้า",
+      "text_layer": true,
+      "deadline_free": false,
+      "due_date_check": null,
+      "expected_actions": [
+        {
+          "name": "prepare the project charter",
+          "keywords": [
+            "project charter"
+          ],
+          "keywords_any": [
+            [
+              "project charter"
+            ],
+            [
+              "charter"
+            ],
+            [
+              "ข้อกำหนดโครงการ"
+            ]
+          ],
+          "due_date": "2027-01-15"
+        },
+        {
+          "name": "share wireframes",
+          "keywords": [
+            "wireframe"
+          ],
+          "keywords_any": [
+            [
+              "wireframe"
+            ],
+            [
+              "ไวร์เฟรม"
+            ]
+          ],
+          "due_date": null
+        }
+      ]
+    },
+    {
+      "file": "02_multipage.pdf",
+      "label": "PDF หลายหน้า (10 หน้า)",
+      "text_layer": true,
+      "deadline_free": false,
+      "due_date_check": null,
+      "expected_actions": [
+        {
+          "name": "update the incident runbook",
+          "keywords": [
+            "incident runbook"
+          ],
+          "keywords_any": [
+            [
+              "incident runbook"
+            ],
+            [
+              "runbook"
+            ],
+            [
+              "คู่มือเหตุการณ์"
+            ],
+            [
+              "คู่มือการจัดการเหตุการณ์"
+            ],
+            [
+              "คู่มือรับมือเหตุการณ์"
+            ]
+          ],
+          "due_date": "2027-02-01"
+        },
+        {
+          "name": "complete the access review",
+          "keywords": [
+            "access review"
+          ],
+          "keywords_any": [
+            [
+              "access review"
+            ],
+            [
+              "ตรวจสอบสิทธิ์"
+            ],
+            [
+              "ทบทวนสิทธิ์"
+            ],
+            [
+              "ตรวจสอบการเข้าถึง"
+            ],
+            [
+              "รีวิวสิทธิ์"
+            ]
+          ],
+          "due_date": "2027-02-28"
+        }
+      ]
+    },
+    {
+      "file": "03_action_items.pdf",
+      "label": "PDF มี Action Items ชัดเจน",
+      "text_layer": true,
+      "deadline_free": false,
+      "due_date_check": null,
+      "expected_actions": [
+        {
+          "name": "deliver the beta build",
+          "keywords": [
+            "beta build"
+          ],
+          "keywords_any": [
+            [
+              "beta build"
+            ],
+            [
+              "บิลด์ beta"
+            ],
+            [
+              "เวอร์ชัน beta"
+            ],
+            [
+              "beta"
+            ]
+          ],
+          "due_date": "2027-03-15"
+        },
+        {
+          "name": "prepare the launch campaign",
+          "keywords": [
+            "launch campaign"
+          ],
+          "keywords_any": [
+            [
+              "launch campaign"
+            ],
+            [
+              "แคมเปญเปิดตัว"
+            ],
+            [
+              "แคมเปญการเปิดตัว"
+            ],
+            [
+              "แคมเปญ"
+            ]
+          ],
+          "due_date": "2027-04-01"
+        },
+        {
+          "name": "submit the budget report",
+          "keywords": [
+            "budget report"
+          ],
+          "keywords_any": [
+            [
+              "budget report"
+            ],
+            [
+              "รายงานงบประมาณ"
+            ],
+            [
+              "รายงานการเงิน"
+            ],
+            [
+              "รายงานประมาณการ"
+            ]
+          ],
+          "due_date": "2027-03-31"
+        }
+      ]
+    },
+    {
+      "file": "04_no_deadline.pdf",
+      "label": "PDF ไม่มี Deadline",
+      "text_layer": true,
+      "deadline_free": true,
+      "due_date_check": null,
+      "expected_actions": [
+        {
+          "name": "document the escalation process",
+          "keywords": [
+            "escalation process"
+          ],
+          "keywords_any": [
+            [
+              "escalation"
+            ],
+            [
+              "ส่งต่อปัญหา"
+            ],
+            [
+              "กระบวนการส่งต่อ"
+            ],
+            [
+              "เอสคาเลชัน"
+            ]
+          ],
+          "due_date": null
+        },
+        {
+          "name": "schedule a customer interview",
+          "keywords": [
+            "customer interview"
+          ],
+          "keywords_any": [
+            [
+              "customer interview"
+            ],
+            [
+              "สัมภาษณ์ลูกค้า"
+            ],
+            [
+              "การสัมภาษณ์ลูกค้า"
+            ]
+          ],
+          "due_date": null
+        }
+      ]
+    },
+    {
+      "file": "05_no_actions.pdf",
+      "label": "PDF ไม่มี Action Items",
+      "text_layer": true,
+      "deadline_free": true,
+      "due_date_check": null,
+      "expected_actions": []
+    },
+    {
+      "file": "06_scanned.pdf",
+      "label": "PDF สแกน (ไม่มี Text Layer)",
+      "text_layer": false,
+      "deadline_free": true,
+      "due_date_check": null,
+      "expected_actions": []
+    },
+    {
+      "file": "07_long_context.pdf",
+      "label": "PDF ข้อความยาวเกิน context",
+      "text_layer": true,
+      "deadline_free": false,
+      "due_date_check": null,
+      "expected_actions": [
+        {
+          "name": "migrate the analytics warehouse",
+          "keywords": [
+            "analytics warehouse"
+          ],
+          "keywords_any": [
+            [
+              "analytics warehouse"
+            ],
+            [
+              "data warehouse"
+            ],
+            [
+              "คลังข้อมูลวิเคราะห์"
+            ],
+            [
+              "คลังข้อมูล"
+            ]
+          ],
+          "due_date": "2027-05-31"
+        }
+      ]
+    },
+    {
+      "file": "08_buddhist_year.pdf",
+      "label": "PDF มีวันที่แบบ พ.ศ.",
+      "text_layer": true,
+      "deadline_free": false,
+      "due_date_check": "buddhist",
+      "expected_actions": [
+        {
+          "name": "ส่งรายงานการเงิน",
+          "keywords": [
+            "รายงานการเงิน"
+          ],
+          "keywords_any": [
+            [
+              "รายงานการเงิน"
+            ],
+            [
+              "รายงานทางการเงิน"
+            ],
+            [
+              "financial report"
+            ]
+          ],
+          "due_date": "2026-03-15"
+        },
+        {
+          "name": "renew the vendor contract",
+          "keywords": [
+            "vendor contract"
+          ],
+          "keywords_any": [
+            [
+              "vendor contract"
+            ],
+            [
+              "สัญญาผู้ขาย"
+            ],
+            [
+              "สัญญากับผู้ขาย"
+            ],
+            [
+              "ต่อสัญญา"
+            ],
+            [
+              "สัญญา"
+            ]
+          ],
+          "due_date": "2026-06-30"
+        }
+      ]
+    },
+    {
+      "file": "09_relative_date.pdf",
+      "label": "PDF มีวันที่สัมพัทธ์",
+      "text_layer": true,
+      "deadline_free": true,
+      "due_date_check": null,
+      "expected_actions": [
+        {
+          "name": "finalize the launch campaign",
+          "keywords": [
+            "launch campaign"
+          ],
+          "keywords_any": [
+            [
+              "launch campaign"
+            ],
+            [
+              "แคมเปญเปิดตัว"
+            ],
+            [
+              "แคมเปญการเปิดตัว"
+            ],
+            [
+              "แคมเปญ"
+            ]
+          ],
+          "due_date": null
+        },
+        {
+          "name": "review the roadmap",
+          "keywords": [
+            "roadmap"
+          ],
+          "keywords_any": [
+            [
+              "roadmap"
+            ],
+            [
+              "แผนงาน"
+            ],
+            [
+              "แผนที่นำทาง"
+            ],
+            [
+              "โรดแมป"
+            ]
+          ],
+          "due_date": null
+        }
+      ]
+    },
+    {
+      "file": "10_mixed_language.pdf",
+      "label": "PDF ภาษาไทยผสมอังกฤษ",
+      "text_layer": true,
+      "deadline_free": false,
+      "due_date_check": null,
+      "expected_actions": [
+        {
+          "name": "ส่ง weekly progress report",
+          "keywords": [
+            "weekly progress report"
+          ],
+          "keywords_any": [
+            [
+              "weekly progress report"
+            ],
+            [
+              "รายงานความคืบหน้าประจำสัปดาห์"
+            ],
+            [
+              "รายงานความก้าวหน้าประจำสัปดาห์"
+            ],
+            [
+              "รายงานความคืบหน้า"
+            ]
+          ],
+          "due_date": "2027-07-15"
+        },
+        {
+          "name": "prepare the launch campaign",
+          "keywords": [
+            "launch campaign"
+          ],
+          "keywords_any": [
+            [
+              "launch campaign"
+            ],
+            [
+              "แคมเปญเปิดตัว"
+            ],
+            [
+              "แคมเปญการเปิดตัว"
+            ],
+            [
+              "แคมเปญ"
+            ]
+          ],
+          "due_date": null
+        }
+      ]
+    }
+  ]
+}

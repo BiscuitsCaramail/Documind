@@ -3,8 +3,8 @@
 > **Purpose:** ไฟล์นี้สรุปสถานะโปรเจกต์ทั้งหมด เพื่อให้ developer หรือ AI session ใหม่ทำงานต่อได้ทันทีโดยไม่ต้องย้อนอ่านประวัติ conversation
 >
 > **Last updated:** 2026-12-09
-> **Current phase:** Phase 5 — AI Task Extraction & Task Management ✅ เสร็จสมบูรณ์
-> **Next phase:** Phase 6 — Testing, CI, Deployment & Portfolio
+> **Current phase:** Phase 6 — Testing, CI, Deployment & Portfolio (กำลังทำ)
+> **Next phase:** Production deploy + Demo URL, แล้วต่อ Phase 7 (RAG Chat)
 
 ---
 
@@ -21,7 +21,11 @@
 | Phase 3 — Document Upload & Storage | ✅ เสร็จ |
 | Phase 4 — PDF Processing & AI Summary | ✅ เสร็จ |
 | Phase 5 — AI Task Extraction & Task Management | ✅ เสร็จ |
-| Backend tests | ✅ 52 passed |
+| Phase 6 — Testing, CI, Deployment & Portfolio | 🟡 กำลังทำ (CI + docs + eval harness เสร็จ; รอ AI quota/deploy) |
+| Backend tests | ✅ 53 passed |
+| Coverage | ✅ 92.8% (gate 70%) |
+| CI workflow | ✅ `.github/workflows/ci.yml` (ยังไม่ push เพราะไม่มี remote) |
+| AI evaluation | 🟡 harness + 10 fixtures เสร็จ; รอ Gemini quota รอบถัดไป |
 | Ruff lint/format | ✅ ผ่าน |
 | Frontend build/lint | ✅ ผ่าน |
 | Docker services | ✅ API, PostgreSQL, Redis, S3Mock, Worker healthy |
@@ -1188,10 +1192,10 @@ docker compose down
 - [ ] `docker compose ps` → ทุก service healthy
 - [ ] `docker compose exec api alembic current` → `0004_tasks (head)`
 - [ ] `Invoke-RestMethod http://localhost:8000/api/v1/health/ready` → `ok`
-- [ ] `cd backend; .\.venv\Scripts\python.exe -m pytest -q` → 52 passed
+- [ ] `cd backend; .\.venv\Scripts\python.exe -m pytest -q` → 53 passed
 - [ ] `cd frontend; npm.cmd run build` → ผ่าน
-- [ ] ตั้ง `GEMINI_API_KEY` ใน `.env` และอัปโหลด PDF ปกติเพื่อทดสอบ summary + task extraction live
-- [ ] Phase 5 เสร็จแล้ว — งานถัดไปคือ Phase 6 (testing/CI/deploy) และ frontend Task UI
+- [ ] ตั้ง `GEMINI_API_KEY` ใน `.env` — แต่ free tier 20 requests/วัน อาจไม่พอสำหรับ eval เต็มรอบ
+- [ ] Phase 6 เหลือ production deploy + Demo URL (ต้องมีบัญชี platform และ credentials)
 
 ---
 
@@ -1214,7 +1218,62 @@ Remote: ไม่มี (local repo)
 
 ---
 
-## 19. Security Notes
+## 19. Phase 6 — Testing, CI, Deployment & Portfolio (กำลังทำ)
+
+### 19.1 สิ่งที่เสร็จแล้ว
+
+**CI/CD**
+- `.github/workflows/ci.yml`
+- Backend job: Python 3.12 + service containers `postgres:16`, `redis:7`, `adobe/s3mock`
+  → ruff check, ruff format --check, `alembic upgrade head`,
+  `pytest -m "not ai" --cov=app --cov-fail-under=70`
+- Frontend job: Node 24 → `npm ci`, `npm run lint`, `npm run build`
+- Coverage gate ตั้งใน `pyproject.toml` (`[tool.coverage.report] fail_under = 70`)
+- ปัจจุบัน: **53 passed, coverage 92.79%**
+
+**AI Evaluation**
+- `backend/scripts/generate_eval_fixtures.py` สร้าง PDF 10 ไฟล์ + `tests/fixtures/ai_eval.json`
+- `backend/scripts/eval_ai.py` เรียก Gemini จริง (summary + extraction),
+  จับคู่กับ ground truth, คำนวณ recall / false positive / deadline hallucination /
+  Buddhist year / JSON valid / scanned rejection แล้วเขียน `docs/ai-eval.md`
+- ground truth ใช้ `keywords_any` หลายภาษา + fallback ด้วย `due_date`
+  เพราะ prompt สั่งให้ AI เขียน title/description เป็นภาษาไทย
+- **ติด quota:** free tier ของ `gemini-3.5-flash` จำกัด 20 requests/วัน
+  (นับรวม summary + extraction = 20 พอดี) รันเต็มรอบแล้วได้ `429`
+  ต้องรอ reset (~7 ชม.) หรือใช้ key ที่เปิด billing
+
+**เอกสาร**
+- `docs/architecture.md` — Mermaid system diagram, sequence diagram,
+  ER diagram, task lifecycle, security boundaries
+- `docs/deployment.md` — production checklist + ขั้นตอน deploy
+  (Vercel + Render + Neon + Upstash + R2) + smoke test + rollback
+- `docs/ai-eval.md` — วิธีรัน, fixtures, เกณฑ์ผ่าน, สถานะผลล่าสุด
+- README อัปเดตเป็น Phase 6 + badges + Documentation/AI Evaluation sections
+
+### 19.2 ยังค้าง
+
+- [ ] Production deploy จริง + Demo URL (ต้องมีบัญชี/credentials ของ platform)
+- [ ] รัน AI eval เต็มรอบหลัง quota reset แล้วเติมตัวเลขใน README/`docs/ai-eval.md`
+- [ ] Screenshots + Demo Video (ต้องมี frontend UI ครบก่อน; ปัจจุบันมีแค่ Overview)
+- [ ] Push ขึ้น GitHub เพื่อให้ CI badge แสดงสถานะจริง
+
+### 19.3 คำสั่งที่เกี่ยวข้อง
+
+```powershell
+# tests + coverage
+cd C:\Project1\backend
+.\.venv\Scripts\python.exe -m pytest -m "not ai" --cov=app --cov-report=term-missing
+
+# สร้าง fixtures ใหม่ (ต้องมีฟอนต์ไทยใน Windows)
+.\.venv\Scripts\python.exe scripts\generate_eval_fixtures.py
+
+# AI evaluation (กิน quota 2 calls/ไฟล์)
+.\.venv\Scripts\python.exe scripts\eval_ai.py --write-doc
+```
+
+---
+
+## 20. Security Notes
 
 - ห้าม commit `.env`, secret, API key หรือ PDF ส่วนตัว
 - `JWT_SECRET` ต้อง ≥ 32 bytes และเปลี่ยนก่อน deploy

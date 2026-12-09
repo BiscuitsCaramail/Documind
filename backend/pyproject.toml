@@ -13,3 +13,11 @@ addopts = "-ra"
 markers = [
     "ai: tests that call the real AI provider (skipped in normal CI)",
 ]
+
+[tool.coverage.run]
+source = ["app"]
+
+[tool.coverage.report]
+fail_under = 70
+show_missing = true
+skip_covered = true
