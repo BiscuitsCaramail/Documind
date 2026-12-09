@@ -14,7 +14,7 @@
 |---|---|
 | Project location | `C:\Project1` |
 | Git branch | `main` |
-| HEAD commit | `ac8041e feat: build frontend ui v1.0 with auth documents and tasks` + docs commit ตามหลัง |
+| HEAD commit | `git log -1` — ล่าสุด: frontend UI v1.0 + pdf viewer width fix |
 | Working tree | สะอาดหลัง commit งาน frontend |
 | Phase 1 — Project Setup | ✅ เสร็จ |
 | Phase 2 — Database & Authentication | ✅ เสร็จ |

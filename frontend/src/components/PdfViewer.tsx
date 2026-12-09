@@ -105,7 +105,7 @@ export function PdfViewer({ src, title }: PdfViewerProps) {
   const totalPages = pdf?.numPages ?? 0;
 
   return (
-    <div ref={containerRef} className="w-full">
+    <div ref={containerRef} className="w-full min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 px-3 py-2">
         <div className="flex items-center gap-1.5">
           <button

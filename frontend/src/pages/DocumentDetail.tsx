@@ -395,7 +395,7 @@ export function DocumentDetail() {
       )}
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[1.4fr_1fr] lg:items-start">
-        <section className="rounded-2xl border border-line bg-white">
+        <section className="min-w-0 rounded-2xl border border-line bg-white">
           <div className="flex items-center justify-between border-b border-line/70 px-4 py-3">
             <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted">
               PDF preview
