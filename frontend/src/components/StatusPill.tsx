@@ -1,10 +1,11 @@
-export type StatusTone = "ok" | "error" | "pending" | "neutral";
+export type StatusTone = "ok" | "error" | "pending" | "neutral" | "warn";
 
 const toneStyles: Record<StatusTone, string> = {
   ok: "border-ok/20 bg-ok/10 text-ok",
   error: "border-danger/20 bg-danger/10 text-danger",
   pending: "border-line-strong/60 bg-paper-deep text-muted",
   neutral: "border-line bg-white text-muted",
+  warn: "border-warn/25 bg-warn/10 text-warn",
 };
 
 const dotStyles: Record<StatusTone, string> = {
@@ -12,6 +13,7 @@ const dotStyles: Record<StatusTone, string> = {
   error: "bg-danger",
   pending: "bg-muted/50",
   neutral: "bg-line-strong",
+  warn: "bg-warn",
 };
 
 const onDarkToneStyles: Record<StatusTone, string> = {
@@ -19,6 +21,7 @@ const onDarkToneStyles: Record<StatusTone, string> = {
   error: "border-red-400/25 bg-red-400/10 text-red-300",
   pending: "border-white/15 bg-white/5 text-white/50",
   neutral: "border-white/15 bg-white/5 text-white/60",
+  warn: "border-amber-300/25 bg-amber-300/10 text-amber-200",
 };
 
 const onDarkDotStyles: Record<StatusTone, string> = {
@@ -26,6 +29,7 @@ const onDarkDotStyles: Record<StatusTone, string> = {
   error: "bg-red-400",
   pending: "bg-white/40",
   neutral: "bg-white/40",
+  warn: "bg-amber-300",
 };
 
 interface StatusPillProps {
