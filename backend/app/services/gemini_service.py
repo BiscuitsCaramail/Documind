@@ -2,7 +2,7 @@ import json
 import logging
 
 import httpx
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from app.core.config import settings
 from app.schemas.summary import SummaryPayload
@@ -41,19 +41,19 @@ class AIPermanentError(Exception):
     """Configuration or request failure that retrying cannot fix."""
 
 
-def generate_summary(text: str) -> SummaryPayload:
-    """Call Gemini and validate its structured JSON response."""
+def request_structured(prompt: str, schema: dict) -> str:
+    """Call Gemini with a response schema and return the raw JSON text."""
     api_key = settings.GEMINI_API_KEY.strip()
     if not api_key or api_key.startswith("replace_me"):
         raise AIPermanentError("Gemini API key is not configured")
 
     url = f"{settings.GEMINI_API_BASE.rstrip('/')}/models/{settings.GEMINI_MODEL}:generateContent"
     payload = {
-        "contents": [{"parts": [{"text": SUMMARY_PROMPT.format(text=text)}]}],
+        "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
             "temperature": 0.2,
             "responseMimeType": "application/json",
-            "responseSchema": RESPONSE_SCHEMA,
+            "responseSchema": schema,
         },
     }
 
@@ -83,13 +83,19 @@ def generate_summary(text: str) -> SummaryPayload:
 
     try:
         body = response.json()
-        raw_text = body["candidates"][0]["content"]["parts"][0]["text"]
-        return _parse_summary(raw_text)
+        return body["candidates"][0]["content"]["parts"][0]["text"]
     except (KeyError, IndexError, TypeError, ValueError) as exc:
         raise AITransientError("Gemini returned an unexpected response") from exc
 
 
-def _parse_summary(raw_text: str) -> SummaryPayload:
+def generate_summary(text: str) -> SummaryPayload:
+    """Call Gemini and validate its structured summary response."""
+    raw_text = request_structured(SUMMARY_PROMPT.format(text=text), RESPONSE_SCHEMA)
+    return parse_structured(raw_text, SummaryPayload)
+
+
+def parse_structured[ModelT: BaseModel](raw_text: str, model: type[ModelT]) -> ModelT:
+    """Parse a JSON object, tolerating fenced or prose-wrapped responses."""
     cleaned = raw_text.strip()
     if cleaned.startswith("```"):
         cleaned = cleaned.strip("`")
@@ -98,13 +104,17 @@ def _parse_summary(raw_text: str) -> SummaryPayload:
         cleaned = cleaned.strip()
 
     try:
-        return SummaryPayload.model_validate_json(cleaned)
+        return model.model_validate_json(cleaned)
     except ValidationError as exc:
         # Some models wrap the object in prose; try the outermost JSON object.
         start, end = cleaned.find("{"), cleaned.rfind("}")
         if start != -1 and end > start:
             try:
-                return SummaryPayload.model_validate(json.loads(cleaned[start : end + 1]))
+                return model.model_validate(json.loads(cleaned[start : end + 1]))
             except (ValidationError, ValueError) as inner_exc:
                 raise AITransientError("Gemini returned invalid structured output") from inner_exc
         raise AITransientError("Gemini returned invalid structured output") from exc
+
+
+def _parse_summary(raw_text: str) -> SummaryPayload:
+    return parse_structured(raw_text, SummaryPayload)

@@ -2,9 +2,9 @@
 
 > **Purpose:** ไฟล์นี้สรุปสถานะโปรเจกต์ทั้งหมด เพื่อให้ developer หรือ AI session ใหม่ทำงานต่อได้ทันทีโดยไม่ต้องย้อนอ่านประวัติ conversation
 >
-> **Last updated:** 2026-12-08
-> **Current phase:** Phase 4 — PDF Processing & AI Summary ✅ เสร็จสมบูรณ์
-> **Next phase:** Phase 5 — AI Task Extraction & Task Management
+> **Last updated:** 2026-12-09
+> **Current phase:** Phase 5 — AI Task Extraction & Task Management ✅ เสร็จสมบูรณ์
+> **Next phase:** Phase 6 — Testing, CI, Deployment & Portfolio
 
 ---
 
@@ -20,8 +20,8 @@
 | Phase 2 — Database & Authentication | ✅ เสร็จ |
 | Phase 3 — Document Upload & Storage | ✅ เสร็จ |
 | Phase 4 — PDF Processing & AI Summary | ✅ เสร็จ |
-| Phase 5 — AI Task Extraction & Task Management | ⏳ ยังไม่เริ่ม |
-| Backend tests | ✅ 41 passed |
+| Phase 5 — AI Task Extraction & Task Management | ✅ เสร็จ |
+| Backend tests | ✅ 52 passed |
 | Ruff lint/format | ✅ ผ่าน |
 | Frontend build/lint | ✅ ผ่าน |
 | Docker services | ✅ API, PostgreSQL, Redis, S3Mock, Worker healthy |
@@ -39,6 +39,19 @@
   ได้ summary ภาษาไทย + key points 5 ข้อ, `GET /summary` = 200
 - Live test PDF สแกน → `failed NO_TEXT_LAYER` โดยไม่เรียก AI
 - ลบเอกสารทั้งสองแล้ว object ใน bucket เหลือ 0 รายการ
+
+**เกณฑ์ผ่าน Phase 5 ที่ตรวจแล้ว:**
+- Live test กับ Gemini จริง: PDF 2 หน้า → `completed`, summary ภาษาไทย + key points 5 ข้อ
+- Task extraction คืน 4 drafts พร้อม priority, source page และ description
+- Deadline `2027-03-15` → เก็บเป็น `2027-03-15T16:59:59Z` (23:59:59 Asia/Bangkok)
+- วันที่สัมพัทธ์ ("before the next planning meeting", "every Friday") → `due_date = null`
+  และต่อท้าย description ด้วย `(ระบุในเอกสาร: "...")`
+- `draft → done` ตรง ๆ → `422 INVALID_STATUS_TRANSITION`
+- Confirm เดี่ยว → `pending` + `confirmed_at`; bulk confirm 4 drafts → confirmed 4
+- Reprocess → draft ชุดใหม่ 4 รายการ (ไม่ทวีคูณ) และ task ที่ยืนยันแล้วยังอยู่
+- ลบเอกสาร → draft หาย, task ที่ยืนยันแล้วอยู่ต่อด้วย `document_id = NULL`
+- Manual task ด้วยปี พ.ศ. `2569-03-15` → เก็บเป็น `2026-03-15T16:59:59Z`
+- Automated tests: task extraction + task management 11 tests (รวมทั้งหมด 52)
 
 ---
 
@@ -135,7 +148,7 @@ docker compose exec api alembic upgrade head
 
 ```powershell
 docker compose exec api alembic current
-# ต้องได้ 0003_summaries (head)
+# ต้องได้ 0004_tasks (head)
 ```
 
 ### 4.6 ตรวจ readiness
@@ -243,14 +256,16 @@ C:\Project1\
 │   │   └── versions\
 │   │       ├── 0001_auth.py
 │   │       ├── 0002_documents.py
-│   │       └── 0003_summaries.py
+│   │       ├── 0003_summaries.py
+│   │       └── 0004_tasks.py
 │   ├── alembic.ini
 │   ├── tests\
 │   │   ├── conftest.py              # test DB + Redis + S3 bucket fixtures
 │   │   ├── test_auth.py
 │   │   ├── test_documents.py
 │   │   ├── test_health.py
-│   │   └── test_processing.py
+│   │   ├── test_processing.py
+│   │   └── test_tasks.py
 │   ├── Dockerfile
 │   ├── requirements.txt
 │   └── pyproject.toml
@@ -422,12 +437,51 @@ C:\Project1\
   permanent failure, retry until max, reprocess update, busy 409, duplicate delivery no-op,
   summary isolation, enqueue failure, stale processing timeout
 
-### 7.5 Frontend Status
+### 7.5 Phase 5 — AI Task Extraction & Task Management ✅
+
+**Database**
+- `tasks` model + Alembic migration `0004_tasks`
+- CHECK `priority IN ('low','medium','high')` และ `status IN ('draft','pending','in_progress','done','cancelled')`
+- FK `user_id` CASCADE, `document_id` **ON DELETE SET NULL**
+- Index `(user_id, status, due_date)` และ `(document_id)`
+
+**Extraction**
+- `task_extraction.extract_tasks` เรียก Gemini ด้วย `responseSchema` เดียวกัน (`tasks[]`)
+- Prompt ห้ามเดา deadline; วันที่สัมพัทธ์ → `due_date = null` + annotation `(ระบุในเอกสาร: "...")`
+- Validate ด้วย `ExtractedTask` / `TaskExtractionPayload` (Pydantic)
+- แปลง พ.ศ. → ค.ศ. (2569 → 2026) ทั้ง validator และ `normalize_due_date`
+- วันที่เดี่ยว → 23:59:59 Asia/Bangkok → UTC
+- บันทึกเป็น `draft` เสมอ (worker) และ replace เฉพาะ draft ของเอกสารตอน reprocess
+
+**Task management**
+- `task_service`: list/filter, get, create (pending), confirm, bulk confirm, update, delete
+- Transition ตามตารางในแผน; ผิด → `422 INVALID_STATUS_TRANSITION`
+- `done` ตั้ง `completed_at`; reopen ล้างค่า
+- Ownership ใช้ `404 TASK_NOT_FOUND`
+- ลบเอกสาร: ลบ draft ก่อน แล้ว record (task อื่นได้ `document_id = NULL`)
+
+**API**
+- `GET /api/v1/documents/{id}/tasks`
+- `GET /api/v1/tasks` (`status`, `document_id`, `page`, `page_size`)
+- `POST /api/v1/tasks` (201, `pending`)
+- `GET /api/v1/tasks/{id}`
+- `POST /api/v1/tasks/{id}/confirm`
+- `POST /api/v1/tasks/confirm-bulk`
+- `PATCH /api/v1/tasks/{id}`
+- `DELETE /api/v1/tasks/{id}` (204)
+
+**Tests**
+- 11 tests ใน `test_tasks.py`
+- ครอบคลุม date normalization, structured output validation, draft creation,
+  confirm/bulk, transition rules, reprocess draft cleanup, delete document,
+  ownership isolation และ pagination
+
+### 7.6 Frontend Status
 
 - Overview page แสดงสถานะ API/PostgreSQL/Redis/S3 storage
-- อัปเดตข้อความ phase เป็น Phase 4 และชี้ Phase 5 เป็นขั้นถัดไป
-- **ยังไม่มีหน้า Login/Register, Documents UI หรือ Summary polling** — งานที่ผ่านมาเป็น backend ตาม checklist
-- Frontend ที่เกี่ยวกับ auth/documents/summary จะทำในงาน frontend ของ Phase ถัดไป
+- อัปเดตข้อความ phase เป็น Phase 5 และชี้ Phase 6 เป็นขั้นถัดไป
+- **ยังไม่มีหน้า Login/Register, Documents UI, Summary polling หรือ Tasks UI** — งานที่ผ่านมาเป็น backend ตาม checklist
+- Frontend ที่เกี่ยวกับ auth/documents/tasks จะทำในงาน frontend ของ Phase ถัดไป
 
 ---
 
@@ -777,7 +831,7 @@ cd backend
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-ผลปัจจุบัน: **41 passed**
+ผลปัจจุบัน: **52 passed**
 
 > processing tests ใช้ mock Gemini (`monkeypatch`) จึงไม่ต้องใช้ API key จริง
 > แต่ live end-to-end ต้องตั้ง `GEMINI_API_KEY` — ทดสอบผ่านแล้วด้วย `gemini-3.5-flash` (2026-12-09)
@@ -957,17 +1011,17 @@ Dockerfile ยัง copy `app`, `alembic`, `alembic.ini` เข้า image ส
 
 ---
 
-## 15. Next Phase — Phase 5: AI Task Extraction & Task Management
+## 15. Phase 5 — AI Task Extraction & Task Management (✅ เสร็จแล้ว)
 
 ### 15.1 Scope ตามแผน
 
-- [ ] Prompt + structured output สำหรับ Action Items
-- [ ] Date normalization (พ.ศ. → ค.ศ., relative, timezone)
-- [ ] `tasks` model + migration `0004_tasks`
-- [ ] Task drafts + confirm / bulk confirm
-- [ ] Task CRUD + transition rules
-- [ ] `GET /documents/{id}/tasks`
-- [ ] Frontend Task pages + draft review (ยังไม่เริ่ม UI)
+- [x] Prompt + structured output สำหรับ Action Items
+- [x] Date normalization (พ.ศ. → ค.ศ., relative, timezone)
+- [x] `tasks` model + migration `0004_tasks`
+- [x] Task drafts + confirm / bulk confirm
+- [x] Task CRUD + transition rules
+- [x] `GET /documents/{id}/tasks`
+- [ ] Frontend Task pages + draft review (ยังไม่เริ่ม UI — backend พร้อมแล้ว)
 
 **เกณฑ์ผ่าน:** extraction ผ่านเกณฑ์ข้อ 11.2, draft ไม่ซ้ำหลัง reprocess,
 transition ที่ผิดถูก reject ด้วย `422 INVALID_STATUS_TRANSITION`
@@ -1057,7 +1111,28 @@ FK ตั้งได้ค่าเดียว จึงต้องแยก 
 7. Tests: extraction, date conversion, transition, bulk confirm, reprocess draft cleanup
 8. อัปเดต README + Overview UI
 
-> ก่อนเริ่ม Phase 5 ควรตั้ง `GEMINI_API_KEY` จริงและทดสอบ summary live ให้ผ่านก่อน
+> Phase 5 เสร็จแล้ว (backend + live test) — ดูรายละเอียด implementation ในหัวข้อ 15.9
+
+### 15.9 Implementation ที่เสร็จจริง
+
+| ไฟล์ | หน้าที่ |
+|---|---|
+| `backend/app/models/task.py` | SQLAlchemy model + CHECK priority/status + index |
+| `backend/alembic/versions/0004_tasks.py` | migration `0004_tasks` (apply แล้ว) |
+| `backend/app/schemas/task.py` | request/response + `normalize_due_date` + พ.ศ. → ค.ศ. |
+| `backend/app/services/task_service.py` | CRUD, confirm/bulk, transition, replace draft |
+| `backend/app/services/task_extraction.py` | Gemini structured output + prompt สำหรับ Action Items |
+| `backend/app/services/gemini_service.py` | แชร์ `request_structured` / `parse_structured` ระหว่าง summary และ tasks |
+| `backend/app/api/v1/tasks.py` | `/tasks` router ทั้งหมด |
+| `backend/app/api/v1/documents.py` | เพิ่ม `GET /{id}/tasks` |
+| `backend/app/workers/tasks.py` | เรียก extraction หลัง summary แล้วบันทึก draft |
+| `backend/tests/test_tasks.py` | 11 tests (date, validation, CRUD, transition, reprocess, delete, ownership) |
+
+Worker flow ใหม่: claim → extract text → summary → save summary → extract tasks →
+replace draft tasks → `completed`
+
+Reprocess: `reset_for_reprocess` ลบ draft เดิมก่อน enqueue; task ที่ confirmed แล้วไม่ถูกลบ
+และ summary เดิมยังอ่านได้จนผลใหม่สำเร็จ
 
 ---
 
@@ -1111,12 +1186,12 @@ docker compose down
 - [ ] Docker Desktop เปิดและ daemon พร้อม
 - [ ] `C:\Project1\.env` มีอยู่จริงและมี secret ครบ
 - [ ] `docker compose ps` → ทุก service healthy
-- [ ] `docker compose exec api alembic current` → `0003_summaries (head)`
+- [ ] `docker compose exec api alembic current` → `0004_tasks (head)`
 - [ ] `Invoke-RestMethod http://localhost:8000/api/v1/health/ready` → `ok`
-- [ ] `cd backend; .\.venv\Scripts\python.exe -m pytest -q` → 41 passed
+- [ ] `cd backend; .\.venv\Scripts\python.exe -m pytest -q` → 52 passed
 - [ ] `cd frontend; npm.cmd run build` → ผ่าน
-- [ ] ตั้ง `GEMINI_API_KEY` ใน `.env` และอัปโหลด PDF ปกติเพื่อทดสอบ summary live
-- [ ] อ่านหัวข้อ 15 (Phase 5 scope) ก่อนเริ่ม
+- [ ] ตั้ง `GEMINI_API_KEY` ใน `.env` และอัปโหลด PDF ปกติเพื่อทดสอบ summary + task extraction live
+- [ ] Phase 5 เสร็จแล้ว — งานถัดไปคือ Phase 6 (testing/CI/deploy) และ frontend Task UI
 
 ---
 

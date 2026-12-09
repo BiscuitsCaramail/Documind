@@ -1,18 +1,19 @@
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import func, update
+from sqlalchemy import delete, func, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models import Document, Summary
+from app.models import Document, Summary, Task
 from app.schemas.summary import SummaryPayload
 
 
 @dataclass(frozen=True)
 class ProcessingClaim:
     document_id: uuid.UUID
+    user_id: uuid.UUID
     storage_key: str
     attempt_count: int
 
@@ -32,7 +33,7 @@ def claim_document(db: Session, document_id: uuid.UUID) -> ProcessingClaim | Non
             attempt_count=Document.attempt_count + 1,
             updated_at=func.now(),
         )
-        .returning(Document.storage_key, Document.attempt_count)
+        .returning(Document.user_id, Document.storage_key, Document.attempt_count)
     ).first()
     db.commit()
 
@@ -40,6 +41,7 @@ def claim_document(db: Session, document_id: uuid.UUID) -> ProcessingClaim | Non
         return None
     return ProcessingClaim(
         document_id=document_id,
+        user_id=row.user_id,
         storage_key=row.storage_key,
         attempt_count=row.attempt_count,
     )
@@ -114,6 +116,8 @@ def mark_completed(db: Session, document_id: uuid.UUID) -> None:
 
 
 def reset_for_reprocess(db: Session, document: Document) -> Document:
+    # Drafts are AI output and are regenerated; confirmed tasks are preserved.
+    db.execute(delete(Task).where(Task.document_id == document.id, Task.status == "draft"))
     document.status = "queued"
     document.attempt_count = 0
     document.processing_started_at = None

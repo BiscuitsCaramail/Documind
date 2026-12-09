@@ -2,7 +2,7 @@
 
 **Intelligent Document & Task Automation Platform** — อ่าน สรุป และเปลี่ยนเอกสาร PDF ให้เป็นงานที่ต้องทำ
 
-> สถานะปัจจุบัน: **Phase 4 — PDF Processing & AI Summary เสร็จสมบูรณ์**
+> สถานะปัจจุบัน: **Phase 5 — AI Task Extraction & Task Management เสร็จสมบูรณ์**
 > ขอบเขตหลัก: Full Stack Portfolio + AI Automation (v1.0)
 
 ---
@@ -23,7 +23,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 
 ---
 
-## Current Status — Phase 4
+## Current Status — Phase 5
 
 | รายการ | สถานะ |
 |---|---|
@@ -53,6 +53,12 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 | Retry policy (transient 30s → 120s → 300s, ไม่ retry permanent error) | ✅ |
 | `GET /documents/{id}/summary` + `POST /documents/{id}/reprocess` | ✅ |
 | Automated tests: PDF processing + summary (12 tests) | ✅ |
+| Model `tasks` + Alembic migration (`0004_tasks`) | ✅ |
+| Gemini task extraction + Pydantic validation + date normalization (พ.ศ., relative, timezone) | ✅ |
+| Task drafts จาก worker, replace เฉพาะ draft ตอน reprocess | ✅ |
+| Task CRUD, filter, confirm / bulk confirm, transition rules | ✅ |
+| `GET /documents/{id}/tasks` + ownership isolation | ✅ |
+| Automated tests: task extraction + task management (11 tests) | ✅ |
 
 **เกณฑ์ผ่าน Phase 1:** `docker compose up` แล้ว `/api/v1/health/ready` ตอบ `200` และ Frontend แสดงสถานะ connected — **ผ่านแล้ว**
 
@@ -62,7 +68,9 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 
 **เกณฑ์ผ่าน Phase 4:** PDF ปกติ → `completed` + summary, PDF สแกน → `failed` + `NO_TEXT_LAYER`, worker timeout → สถานะไม่ค้าง — **ผ่านแล้ว** (live test ด้วย `gemini-3.5-flash`: PDF 3 หน้า → `completed` + summary ภาษาไทย, PDF สแกน → `NO_TEXT_LAYER`)
 
-Phase ถัดไป: **Phase 5 — AI Task Extraction & Task Management** (ยังไม่เริ่ม)
+**เกณฑ์ผ่าน Phase 5:** extraction ผ่านเกณฑ์ข้อ 11.2, draft ไม่ซ้ำหลัง reprocess, transition ที่ผิดถูก reject — **ผ่านแล้ว** (live test: PDF 2 หน้า → `completed`, ได้ 4 task drafts, due date 2027-03-15 → `16:59:59Z`, `draft → done` = `422 INVALID_STATUS_TRANSITION`, reprocess ได้ draft ชุดใหม่ 4 รายการโดยไม่ทวีคูณ และ task ที่ยืนยันแล้วยังอยู่)
+
+Phase ถัดไป: **Phase 6 — Testing, CI, Deployment & Portfolio** (ยังไม่เริ่ม)
 
 ---
 
@@ -78,7 +86,7 @@ Phase ถัดไป: **Phase 5 — AI Task Extraction & Task Management** (ย
 | ORM / Migration | SQLAlchemy 2.0 (sync) + Alembic |
 | Database | PostgreSQL 16 |
 | Auth | Argon2 (pwdlib) + JWT (PyJWT) + HttpOnly refresh cookie |
-| AI | Google Gemini API (Phase 4) |
+| AI | Google Gemini API (Phase 4–5) |
 | PDF | PyMuPDF |
 | Background jobs | Celery + Redis |
 | Object storage | S3Mock (dev) / Cloudflare R2 หรือ S3 (prod) |
@@ -87,7 +95,7 @@ Phase ถัดไป: **Phase 5 — AI Task Extraction & Task Management** (ย
 
 ---
 
-## Architecture (Phase 4)
+## Architecture (Phase 5)
 
 ```text
 ┌─────────────────────────────┐
@@ -100,6 +108,7 @@ Phase ถัดไป: **Phase 5 — AI Task Extraction & Task Management** (ย
 │      FastAPI (Backend)      │
 │  /health · /auth · /me      │
 │  /documents · /summary      │
+│  /tasks                     │
 └───┬───────────┬─────────────┘
     │           │
     │           ├──────────────► PostgreSQL 16
@@ -107,13 +116,14 @@ Phase ถัดไป: **Phase 5 — AI Task Extraction & Task Management** (ย
     │           ├──────────────► Redis 7 ◄──── Celery Worker
     │           │                                 │
     │           └──────────────► S3Mock / R2       ├─ PyMuPDF extract
-    │                            (bucket: PDF)     └─ Gemini summary
+    │                            (bucket: PDF)     ├─ Gemini summary
+    │                                              └─ Gemini task extraction
     │
     └── readiness checks ยิงจริงทั้ง 3 บริการ
 ```
 
 ไฟล์ PDF จะถูกเก็บนอก webroot และเข้าถึงผ่าน endpoint ที่ตรวจ ownership เท่านั้น
-Worker เป็นผู้ดาวน์โหลดไฟล์จาก S3, สกัดข้อความ, เรียก Gemini และบันทึก summary
+Worker เป็นผู้ดาวน์โหลดไฟล์จาก S3, สกัดข้อความ, เรียก Gemini และบันทึก summary + task drafts
 
 ---
 
@@ -235,7 +245,7 @@ Backend อ่าน `.env` จาก root โดยอัตโนมัติ 
 
 ---
 
-## API (Phase 1–4)
+## API (Phase 1–5)
 
 ### Health
 
@@ -317,6 +327,7 @@ Error ทุกตัวใช้รูปแบบเดียวกัน:
 | GET | `/api/v1/documents/{id}/status` | 200 | สถานะ + `error_code` + `attempt_count` |
 | GET | `/api/v1/documents/{id}/file` | 200 | Stream PDF (ตรวจ ownership) |
 | GET | `/api/v1/documents/{id}/summary` | 200 | Summary + key points (404 ถ้ายังไม่มี) |
+| GET | `/api/v1/documents/{id}/tasks` | 200 | Task ทั้งหมดที่มาจากเอกสาร (รวม draft) |
 | POST | `/api/v1/documents/{id}/reprocess` | 202 | ประมวลผลใหม่ (`completed`/`failed` เท่านั้น) |
 | DELETE | `/api/v1/documents/{id}` | 204 | ลบ record + object ใน storage |
 
@@ -343,6 +354,8 @@ Error ทุกตัวใช้รูปแบบเดียวกัน:
 | เกิน quota หน้า/วัน | 429 | `DAILY_PAGE_QUOTA_EXCEEDED` |
 | เกิน quota ทั้งระบบ/วัน | 429 | `GLOBAL_QUOTA_EXCEEDED` |
 | ไม่พบเอกสาร หรือไม่ใช่เจ้าของ | 404 | `DOCUMENT_NOT_FOUND` |
+| ไม่พบ task หรือไม่ใช่เจ้าของ | 404 | `TASK_NOT_FOUND` |
+| เปลี่ยนสถานะ task ที่ไม่ได้รับอนุญาต | 422 | `INVALID_STATUS_TRANSITION` |
 | ไม่มี text layer (PDF สแกน) | 422 | `NO_TEXT_LAYER` |
 | ยังไม่มี summary | 404 | `SUMMARY_NOT_FOUND` |
 | เรียก reprocess ขณะ queued/processing | 409 | `DOCUMENT_BUSY` |
@@ -381,6 +394,44 @@ Retry policy:
 
 - `POST /{id}/reprocess` รีเซ็ต attempt/error แล้ว enqueue ใหม่; summary เดิมยังอ่านได้จนกว่าผลใหม่จะสำเร็จ
 - Summary เก็บ 1 แถวต่อเอกสาร (`UNIQUE(document_id)`) และ cascade เมื่อลบเอกสาร
+- หลัง summary สำเร็จ worker จะเรียก Gemini อีกครั้งเพื่อดึง Action Items แล้วบันทึกเป็น Task `draft`
+
+### Tasks
+
+ทุก endpoint ต้องใช้ `Authorization: Bearer <access_token>` และเข้าถึงได้เฉพาะ task ของผู้ใช้เอง
+
+| Method | Endpoint | Success | คำอธิบาย |
+|---|---|---|---|
+| GET | `/api/v1/tasks` | 200 | List + `status`, `document_id`, `page`, `page_size` |
+| POST | `/api/v1/tasks` | 201 | สร้างเอง (เป็น `pending` เสมอ) |
+| GET | `/api/v1/tasks/{id}` | 200 | รายละเอียด task |
+| POST | `/api/v1/tasks/{id}/confirm` | 200 | `draft` → `pending` + `confirmed_at` |
+| POST | `/api/v1/tasks/confirm-bulk` | 200 | ยืนยันหลาย draft (`{"task_ids": [...]}`) |
+| PATCH | `/api/v1/tasks/{id}` | 200 | แก้ไขบางส่วน / เปลี่ยนสถานะ |
+| DELETE | `/api/v1/tasks/{id}` | 204 | ลบ task |
+
+**Transition ที่อนุญาต**
+
+| จาก | ไปได้ |
+|---|---|
+| `draft` | `pending` (confirm เท่านั้น), `cancelled` |
+| `pending` | `in_progress`, `done`, `cancelled` |
+| `in_progress` | `done`, `pending`, `cancelled` |
+| `done` | `in_progress` (reopen) |
+| `cancelled` | `pending` (reopen) |
+
+- `POST /tasks` รับ `status` ไม่ได้ (client สร้าง `draft` เองไม่ได้ — สงวนให้ AI)
+- `done` ตั้ง `completed_at`; reopen ล้าง `completed_at`
+- วันที่เดี่ยว (ไม่มีเวลา) ตีความเป็น 23:59:59 Asia/Bangkok แล้วเก็บเป็น UTC
+- รองรับปี พ.ศ. (2569 → 2026) และปฏิเสธปีนอกช่วง 2000–2100
+- วันที่สัมพัทธ์ เช่น "สัปดาห์หน้า" → `due_date = null` และต่อท้าย description ด้วย `(ระบุในเอกสาร: "...")`
+- Reprocess ลบเฉพาะ draft เดิมของเอกสารนั้น; task ที่ยืนยันแล้ว (`pending` ขึ้นไป) ยังอยู่โดย `document_id` กลายเป็น `NULL` เมื่อลบเอกสาร
+
+**Bulk confirm response (200):**
+
+```json
+{ "confirmed": 3, "skipped": 1 }
+```
 
 ---
 
@@ -390,16 +441,16 @@ Retry policy:
 Project1/
 ├── backend/
 │   ├── app/
-│   │   ├── api/v1/          # health, auth, users, documents routers
+│   │   ├── api/v1/          # health, auth, users, documents, tasks routers
 │   │   ├── core/            # config, logging, errors, security
-│   │   ├── models/          # users, refresh_tokens, documents, summaries
+│   │   ├── models/          # users, refresh_tokens, documents, summaries, tasks
 │   │   ├── schemas/         # Pydantic request/response models
-│   │   ├── services/        # health, storage, auth, documents, pdf, gemini
+│   │   ├── services/        # health, storage, auth, documents, pdf, gemini, task_extraction, task_service
 │   │   ├── workers/         # Celery app + process_document_task
 │   │   ├── database.py      # SQLAlchemy engine/session
 │   │   └── main.py
-│   ├── alembic/             # migrations (0001_auth, 0002_documents, 0003_summaries)
-│   ├── tests/               # health + auth + documents + processing integration tests
+│   ├── alembic/             # migrations (0001_auth … 0004_tasks)
+│   ├── tests/               # health + auth + documents + processing + tasks integration tests
 │   ├── Dockerfile
 │   ├── requirements.txt
 │   └── pyproject.toml
@@ -434,12 +485,15 @@ cd ..\frontend
 npm.cmd run build
 ```
 
-Phase 1–4 มี 41 tests ครอบคลุม liveness/readiness, error envelope, auth ทั้งหมด
+Phase 1–5 มี 52 tests ครอบคลุม liveness/readiness, error envelope, auth ทั้งหมด
 (register, login, cookie, refresh rotation, reuse detection, logout, rate limit),
 การจัดการเอกสาร (upload, magic bytes, ขนาด, จำนวนหน้า, quota 3 ระดับ,
-list/detail/status/file/delete, ownership isolation, ชื่อไฟล์, stale timeout)
-และการประมวลผล PDF (text extraction, text layer ว่าง, Gemini parser, retry,
+list/detail/status/file/delete, ownership isolation, ชื่อไฟล์, stale timeout),
+การประมวลผล PDF (text extraction, text layer ว่าง, Gemini parser, retry,
 atomic claim, duplicate delivery, reprocess, summary isolation, enqueue failure)
+และ task management (date normalization พ.ศ./timezone, structured output validation,
+draft creation, confirm/bulk confirm, transition rules, ownership isolation,
+reprocess draft cleanup, การลบเอกสารโดยคง task ที่ยืนยันแล้ว)
 โดยใช้ฐานข้อมูลแยก `documind_test`, Redis DB 15 และ bucket แยก `documind-test-files`
 เป้าหมาย coverage ≥ 70% จะเริ่มบังคับใน CI ที่ Phase 6
 
@@ -453,8 +507,8 @@ atomic claim, duplicate delivery, reprocess, summary isolation, enqueue failure)
 | 2 | Database models + Authentication (JWT rotation) | ✅ |
 | 3 | Document upload + storage + ownership | ✅ |
 | 4 | PDF processing + AI summary | ✅ |
-| 5 | Action item extraction + Task management | ถัดไป |
-| 6 | Testing, CI/CD, deployment, portfolio docs | ยังไม่เริ่ม |
+| 5 | Action item extraction + Task management | ✅ |
+| 6 | Testing, CI/CD, deployment, portfolio docs | ถัดไป |
 | 7 | v1.1 RAG Chat with PDF (pgvector) | ยังไม่เริ่ม |
 | 8 | v1.2 Automation Notifications (Celery Beat) | ยังไม่เริ่ม |
 

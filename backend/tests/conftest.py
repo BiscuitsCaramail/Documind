@@ -107,7 +107,7 @@ def _drop_test_database():
 def _clean_state():
     with engine.begin() as connection:
         connection.execute(
-            text("TRUNCATE TABLE summaries, documents, refresh_tokens, users CASCADE")
+            text("TRUNCATE TABLE tasks, summaries, documents, refresh_tokens, users CASCADE")
         )
 
     redis_client = redis.Redis.from_url(TEST_REDIS_URL)

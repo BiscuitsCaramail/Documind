@@ -52,13 +52,18 @@ const setupItems = [
   { label: "อัปโหลดและจัดการ PDF พร้อม ownership checks", done: true },
   { label: "Celery worker + atomic claim ประมวลผล PDF", done: true },
   { label: "Gemini summary, validation และ retry policy", done: true },
+  { label: "Task model + migration 0004_tasks", done: true },
+  { label: "Gemini task extraction + date normalization", done: true },
+  { label: "Task drafts + confirm / bulk confirm", done: true },
+  { label: "Task CRUD + transition rules", done: true },
+  { label: "GET /documents/{id}/tasks + ownership checks", done: true },
 ];
 
 const nextPhaseItems = [
-  "Prompt + structured output สำหรับ Action Items",
-  "Date normalization (พ.ศ., relative, timezone)",
-  "Task drafts + confirm / bulk confirm",
-  "Task CRUD + transition rules",
+  "Test ครบตามแผน + coverage ≥ 70%",
+  "GitHub Actions + CI badge",
+  "Deploy frontend / API / worker / DB / Redis / R2",
+  "README + Architecture และ ER Diagram",
 ];
 
 function formatTime(value?: string) {
@@ -150,7 +155,7 @@ export function Overview() {
               <div className="flex flex-wrap items-center gap-2.5">
                 <span className="inline-flex items-center gap-2 rounded-full border border-lime/25 bg-lime/10 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.18em] text-lime">
                   <Sparkles size={12} aria-hidden="true" />
-                  Phase 04 · AI processing
+                  Phase 05 · Task management
                 </span>
                 <span className="rounded-full border border-white/10 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-white/40">
                   v{data?.version ?? "0.1.0"}
@@ -356,7 +361,7 @@ export function Overview() {
           <div className="relative flex h-full flex-col">
             <div className="flex items-center justify-between gap-3">
               <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-lime/70">
-                Next up · Phase 05
+                Next up · Phase 06
               </p>
               <span className="rounded-full border border-white/15 px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.14em] text-white/50">
                 next
@@ -364,11 +369,12 @@ export function Overview() {
             </div>
 
             <h2 className="mt-4 text-[26px] font-semibold leading-tight tracking-tight">
-              Task Extraction
-              <br />& Management
+              Testing
+              <br />& Deployment
             </h2>
             <p className="mt-3 text-[13px] leading-6 text-white/50">
-              สกัด Action Items จาก Summary และให้ผู้ใช้ยืนยันเป็น Task พร้อมจัดการวันที่และสถานะ
+              ครอบคลุม tests และ coverage, pipeline CI, deploy จริง และเอกสาร portfolio
+              พร้อม diagram ครบชุด
             </p>
 
             <ul className="mt-5 space-y-2.5">
@@ -385,9 +391,9 @@ export function Overview() {
             </ul>
 
             <div className="mt-auto flex items-center justify-between gap-3 border-t border-white/10 pt-4">
-              <span className="text-[11px] text-white/35">Phase 4 เสร็จแล้ว · เริ่ม Phase 5</span>
+              <span className="text-[11px] text-white/35">Phase 5 เสร็จแล้ว · เริ่ม Phase 6</span>
               <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-lime/60">
-                04 / 08
+                05 / 08
               </span>
             </div>
           </div>

@@ -9,12 +9,12 @@ from typing import BinaryIO
 
 import pymupdf
 from fastapi import UploadFile
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.errors import AppError
-from app.models import Document, User
+from app.models import Document, Task, User
 from app.services import storage_service
 
 logger = logging.getLogger(__name__)
@@ -218,8 +218,11 @@ def list_documents(
 
 
 def delete_document(db: Session, document: Document) -> None:
-    """Delete the record first, then the object; log orphans instead of failing."""
+    """Delete drafts, then the record, then the object; log orphans instead of failing."""
     storage_key = document.storage_key
+    # Drafts belong to the AI output; confirmed/pending tasks survive with document_id = NULL
+    # through the FK's ON DELETE SET NULL.
+    db.execute(delete(Task).where(Task.document_id == document.id, Task.status == "draft"))
     db.delete(document)
     db.commit()
 

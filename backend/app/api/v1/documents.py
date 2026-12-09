@@ -19,7 +19,8 @@ from app.schemas.document import (
     DocumentUploadResponse,
 )
 from app.schemas.summary import SummaryResponse
-from app.services import document_processing, document_service, storage_service
+from app.schemas.task import TaskResponse
+from app.services import document_processing, document_service, storage_service, task_service
 from app.workers.tasks import process_document_task
 
 logger = logging.getLogger(__name__)
@@ -150,6 +151,16 @@ def get_document_summary(
     if summary is None:
         raise AppError("SUMMARY_NOT_FOUND", "Summary is not available yet", 404)
     return SummaryResponse.model_validate(summary)
+
+
+@router.get("/{document_id}/tasks", response_model=list[TaskResponse])
+def get_document_tasks(
+    document_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[TaskResponse]:
+    tasks = task_service.list_document_tasks(db, user.id, document_id)
+    return [TaskResponse.model_validate(task) for task in tasks]
 
 
 @router.post(

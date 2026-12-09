@@ -9,13 +9,24 @@ from app.core.errors import AppError
 from app.database import SessionLocal
 from app.models import Document
 from app.schemas.summary import SummaryPayload
-from app.services import gemini_service, pdf_service
+from app.schemas.task import TaskExtractionPayload
+from app.services import gemini_service, pdf_service, task_extraction
 from app.workers.tasks import process_document_task
 from celery.exceptions import Retry
 
 from tests.conftest import register_user
 
 PASSWORD = "Password123!"
+
+
+@pytest.fixture(autouse=True)
+def _stub_task_extraction(monkeypatch) -> None:
+    """Processing tests focus on summary/status; task extraction is covered in test_tasks.py."""
+    monkeypatch.setattr(
+        task_extraction,
+        "extract_tasks",
+        lambda _: TaskExtractionPayload(tasks=[]),
+    )
 
 
 def _text_pdf(pages: int = 1) -> bytes:

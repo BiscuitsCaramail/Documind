@@ -6,7 +6,14 @@ from celery import Task
 from app.core.config import settings
 from app.core.errors import AppError
 from app.database import SessionLocal
-from app.services import document_processing, gemini_service, pdf_service, storage_service
+from app.services import (
+    document_processing,
+    gemini_service,
+    pdf_service,
+    storage_service,
+    task_extraction,
+    task_service,
+)
 from app.workers.celery_app import celery_app
 
 logger = logging.getLogger(__name__)
@@ -38,6 +45,12 @@ def process_document_task(self: Task, document_id: str) -> None:
             extracted = pdf_service.extract_text(pdf_bytes)
             payload = gemini_service.generate_summary(extracted.text)
             document_processing.save_summary(db, document_uuid, payload)
+
+            extraction = task_extraction.extract_tasks(extracted.text)
+            task_count = task_service.replace_draft_tasks(
+                db, document_uuid, claim.user_id, extraction
+            )
+
             document_processing.mark_completed(db, document_uuid)
             logger.info(
                 "document_processed",
@@ -47,6 +60,7 @@ def process_document_task(self: Task, document_id: str) -> None:
                         "attempt": claim.attempt_count,
                         "pages": len(extracted.pages),
                         "chars": extracted.char_count,
+                        "task_drafts": task_count,
                     }
                 },
             )

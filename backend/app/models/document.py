@@ -24,6 +24,7 @@ from app.database import Base
 
 if TYPE_CHECKING:
     from app.models.summary import Summary
+    from app.models.task import Task
     from app.models.user import User
 
 
@@ -92,6 +93,10 @@ class Document(Base):
     )
 
     user: Mapped[User] = relationship(back_populates="documents")
+    tasks: Mapped[list[Task]] = relationship(
+        back_populates="document",
+        passive_deletes=True,
+    )
     summary: Mapped[Summary | None] = relationship(
         back_populates="document",
         cascade="all, delete-orphan",
