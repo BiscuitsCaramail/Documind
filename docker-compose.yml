@@ -2,7 +2,8 @@ name: documind
 
 services:
   postgres:
-    image: postgres:16-alpine
+    # pgvector image keeps PostgreSQL 16 and adds the `vector` extension.
+    image: pgvector/pgvector:pg16
     container_name: documind-postgres
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}

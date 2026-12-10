@@ -85,6 +85,7 @@ from app.database import Base, engine  # noqa: E402
 
 with engine.begin() as connection:
     connection.execute(text("CREATE EXTENSION IF NOT EXISTS citext"))
+    connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
 Base.metadata.create_all(bind=engine)
 
 _ensure_test_bucket()
@@ -107,7 +108,10 @@ def _drop_test_database():
 def _clean_state():
     with engine.begin() as connection:
         connection.execute(
-            text("TRUNCATE TABLE tasks, summaries, documents, refresh_tokens, users CASCADE")
+            text(
+                "TRUNCATE TABLE chat_messages, chat_sessions, document_chunks, "
+                "tasks, summaries, documents, refresh_tokens, users CASCADE"
+            )
         )
 
     redis_client = redis.Redis.from_url(TEST_REDIS_URL)
@@ -116,6 +120,17 @@ def _clean_state():
     _clear_test_bucket()
 
     yield
+
+
+@pytest.fixture(autouse=True)
+def _stub_embeddings(monkeypatch):
+    """Keep normal tests offline; RAG tests override this with their own vectors."""
+    from app.services import embedding_service
+
+    def fake_embed_texts(texts, task_type="RETRIEVAL_DOCUMENT"):
+        return [[1.0] + [0.0] * (settings.EMBEDDING_DIMENSION - 1) for _ in texts]
+
+    monkeypatch.setattr(embedding_service, "embed_texts", fake_embed_texts)
 
 
 @pytest.fixture

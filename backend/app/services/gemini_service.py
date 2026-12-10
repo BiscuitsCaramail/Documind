@@ -41,7 +41,13 @@ class AIPermanentError(Exception):
     """Configuration or request failure that retrying cannot fix."""
 
 
-def request_structured(prompt: str, schema: dict) -> str:
+def request_structured(
+    prompt: str,
+    schema: dict,
+    *,
+    system_instruction: str | None = None,
+    temperature: float = 0.2,
+) -> str:
     """Call Gemini with a response schema and return the raw JSON text."""
     api_key = settings.GEMINI_API_KEY.strip()
     if not api_key or api_key.startswith("replace_me"):
@@ -51,11 +57,13 @@ def request_structured(prompt: str, schema: dict) -> str:
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
-            "temperature": 0.2,
+            "temperature": temperature,
             "responseMimeType": "application/json",
             "responseSchema": schema,
         },
     }
+    if system_instruction:
+        payload["systemInstruction"] = {"parts": [{"text": system_instruction}]}
 
     try:
         response = httpx.post(

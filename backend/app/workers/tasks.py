@@ -10,6 +10,7 @@ from app.services import (
     document_processing,
     gemini_service,
     pdf_service,
+    rag_service,
     storage_service,
     task_extraction,
     task_service,
@@ -51,6 +52,10 @@ def process_document_task(self: Task, document_id: str) -> None:
                 db, document_uuid, claim.user_id, extraction
             )
 
+            chunk_count = rag_service.index_document(
+                db, document_uuid, claim.user_id, extracted.pages
+            )
+
             document_processing.mark_completed(db, document_uuid)
             logger.info(
                 "document_processed",
@@ -61,6 +66,7 @@ def process_document_task(self: Task, document_id: str) -> None:
                         "pages": len(extracted.pages),
                         "chars": extracted.char_count,
                         "task_drafts": task_count,
+                        "chunks": chunk_count,
                     }
                 },
             )

@@ -48,6 +48,18 @@ class Settings(BaseSettings):
     GEMINI_TIMEOUT_SECONDS: int = 60
     MAX_SUMMARY_CHARS: int = 60000
 
+    # RAG (v1.1)
+    # EMBEDDING_DIMENSION is fixed by the document_chunks migration.
+    EMBEDDING_MODEL: str = "gemini-embedding-001"
+    EMBEDDING_DIMENSION: int = 1536
+    RAG_CHUNK_SIZE: int = 1000
+    RAG_CHUNK_OVERLAP: int = 150
+    RAG_TOP_K: int = 6
+    RAG_SIMILARITY_THRESHOLD: float = 0.60
+    RAG_MAX_CONTEXT_CHARS: int = 12000
+    RAG_HISTORY_MESSAGES: int = 6
+    CHAT_MAX_MESSAGE_CHARS: int = 2000
+
     # Object storage
     S3_ENDPOINT_URL: str = "http://localhost:9090"
     S3_REGION: str = "us-east-1"
