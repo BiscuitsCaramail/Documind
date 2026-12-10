@@ -66,7 +66,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 | Automated tests: task extraction + task management (11 tests) | ✅ |
 | Coverage report + gate ≥ 70% (`pytest-cov`, 92.8%) | ✅ |
 | GitHub Actions CI: backend lint/tests/coverage + frontend lint/build | ✅ |
-| AI evaluation fixtures 10 ไฟล์ + `scripts/eval_ai.py` | ✅ |
+| AI evaluation fixtures 10 ไฟล์ + `scripts/eval_ai.py` | ✅ (ผ่านเกณฑ์ทุกตัว 2026-12-10) |
 | Architecture + ER diagram (`docs/architecture.md`) | ✅ |
 | Deployment guide + production checklist (`docs/deployment.md`) | ✅ |
 | Frontend UI v1.0: Login/Register, Dashboard, Documents, Detail, Tasks, System health | ✅ |
@@ -84,7 +84,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 
 **เกณฑ์ผ่าน Phase 5:** extraction ผ่านเกณฑ์ข้อ 11.2, draft ไม่ซ้ำหลัง reprocess, transition ที่ผิดถูก reject — **ผ่านแล้ว** (live test: PDF 2 หน้า → `completed`, ได้ 4 task drafts, due date 2027-03-15 → `16:59:59Z`, `draft → done` = `422 INVALID_STATUS_TRANSITION`, reprocess ได้ draft ชุดใหม่ 4 รายการโดยไม่ทวีคูณ และ task ที่ยืนยันแล้วยังอยู่)
 
-**เกณฑ์ผ่าน Phase 6:** tests ครบ + coverage ≥ 70%, CI เขียว, AI eval ผ่านเกณฑ์, เอกสาร architecture/ER/deployment ครบ — **เกือบผ่าน** (tests/coverage/CI/docs ผ่านแล้ว; AI eval รอ Gemini quota รอบถัดไป — ดู [docs/ai-eval.md](docs/ai-eval.md))
+**เกณฑ์ผ่าน Phase 6:** tests ครบ + coverage ≥ 70%, CI เขียว, AI eval ผ่านเกณฑ์, เอกสาร architecture/ER/deployment ครบ — **ผ่านแล้ว** (tests 53 passed / coverage 92.8%, CI เขียว, AI eval รันเต็มรอบ 2026-12-10 ผ่านทุกเกณฑ์: recall 100%, false positive 0%, deadline hallucination 0, JSON valid 100% — ดู [docs/ai-eval.md](docs/ai-eval.md))
 ส่วน Frontend UI v1.0 และ production deploy + Demo URL: UI เสร็จแล้ว; deploy **รอเลือก platform และ credentials** (ดู [docs/deployment.md](docs/deployment.md))
 
 ---
@@ -131,14 +131,16 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 
 | Metric | Target | Result |
 |---|---|---|
-| Action item recall | ≥ 80% | ⏳ รอ quota รอบถัดไป |
-| False positive rate | ≤ 10% | ⏳ รอ quota รอบถัดไป |
-| Deadline hallucinations | 0 | ⏳ รอ quota รอบถัดไป |
-| Structured JSON valid | 100% | ⏳ รอ quota รอบถัดไป |
+| Action item recall | ≥ 80% | **100%** (16/16) |
+| False positive rate | ≤ 10% | **0%** (0/16) |
+| Deadline hallucinations | 0 | **0** |
+| Structured JSON valid | 100% | **100%** (18/18) |
+| Buddhist year conversion | 100% | **100%** (2/2) |
+| Scanned PDF rejection | 100% | **100%** (1/1) |
 
-> free-tier quota ของ Gemini (20 requests/วัน) หมดระหว่างรันเต็มรอบ
-> ตัวเลขจะถูกเติมอัตโนมัติเมื่อรัน `scripts/eval_ai.py --write-doc` อีกครั้ง
-> รายละเอียดและผลบางส่วนอยู่ใน [docs/ai-eval.md](docs/ai-eval.md)
+> รันเต็มรอบเมื่อ 2026-12-10 ด้วย `gemini-3.5-flash` — ผ่านเกณฑ์ทุกตัว
+> (ระหว่างรันมี 429 หนึ่งครั้งที่ fixture 01 แล้ว retry สำเร็จ)
+> per-fixture results อยู่ใน [docs/ai-eval.md](docs/ai-eval.md) และ `tmp/ai_eval_result.json`
 
 ---
 

@@ -2,9 +2,9 @@
 
 > **Purpose:** ไฟล์นี้สรุปสถานะโปรเจกต์ทั้งหมด เพื่อให้ developer หรือ AI session ใหม่ทำงานต่อได้ทันทีโดยไม่ต้องย้อนอ่านประวัติ conversation
 >
-> **Last updated:** 2026-12-09
-> **Current phase:** Phase 6 — Testing, CI, Deployment & Portfolio (Frontend UI v1.0 เสร็จ)
-> **Next phase:** Production deploy + Demo URL, แล้วต่อ Phase 7 (RAG Chat)
+> **Last updated:** 2026-12-10
+> **Current phase:** Phase 7 — RAG Chat with PDF (กำลังทำ); Phase 6 ✅ เสร็จ (AI eval ผ่าน 2026-12-10)
+> **Next:** ปิด Phase 7 (chat UI + tests) แล้วค่อย production deploy + Demo URL
 
 ---
 
@@ -21,12 +21,12 @@
 | Phase 3 — Document Upload & Storage | ✅ เสร็จ |
 | Phase 4 — PDF Processing & AI Summary | ✅ เสร็จ |
 | Phase 5 — AI Task Extraction & Task Management | ✅ เสร็จ |
-| Phase 6 — Testing, CI, Deployment & Portfolio | 🟡 กำลังทำ (CI + docs + eval harness + Frontend UI v1.0 เสร็จ; รอ AI quota/deploy) |
+| Phase 6 — Testing, CI, Deployment & Portfolio | ✅ เสร็จ (CI + docs + eval + Frontend UI v1.0 + AI eval ผ่านทุกเกณฑ์ 2026-12-10); เหลือ deploy/demo |
 | Frontend UI v1.0 | ✅ Login/Register, Dashboard, Documents, Detail (PDF viewer), Tasks, System health, 404 |
 | Backend tests | ✅ 53 passed |
 | Coverage | ✅ 92.8% (gate 70%) |
 | CI workflow | ✅ `.github/workflows/ci.yml` (ยังไม่ push เพราะไม่มี remote) |
-| AI evaluation | 🟡 harness + 10 fixtures เสร็จ; รอ Gemini quota รอบถัดไป |
+| AI evaluation | ✅ รันเต็มรอบ 2026-12-10 ผ่านทุกเกณฑ์ (recall 100%, FP 0%, deadline hallucination 0, JSON valid 100%) |
 | Ruff lint/format | ✅ ผ่าน |
 | Frontend build/lint | ✅ ผ่าน (lint เหลือ warnings จาก React hook rules) |
 | Docker services | ✅ API, PostgreSQL, Redis, S3Mock healthy; worker หยุดเพื่อคงเอกสาร demo `queued` |
@@ -1281,9 +1281,11 @@ Remote: ไม่มี (local repo)
   Buddhist year / JSON valid / scanned rejection แล้วเขียน `docs/ai-eval.md`
 - ground truth ใช้ `keywords_any` หลายภาษา + fallback ด้วย `due_date`
   เพราะ prompt สั่งให้ AI เขียน title/description เป็นภาษาไทย
-- **ติด quota:** free tier ของ `gemini-3.5-flash` จำกัด 20 requests/วัน
-  (นับรวม summary + extraction = 20 พอดี) รันเต็มรอบแล้วได้ `429`
-  ต้องรอ reset (~7 ชม.) หรือใช้ key ที่เปิด billing
+- **Quota:** free tier ของ `gemini-3.5-flash` จำกัด 20 requests/วัน
+  (summary + extraction = 20 พอดี) — **รันเต็มรอบสำเร็จ 2026-12-10**
+  ระหว่างรันมี `429` หนึ่งครั้งที่ `01_simple.pdf` แล้ว retry สำเร็จ (20s)
+  ผล: recall 16/16 = 100%, false positive 0, deadline hallucination 0,
+  JSON valid 18/18, พ.ศ. 2/2, scanned rejection 1/1
 
 **เอกสาร**
 - `docs/architecture.md` — Mermaid system diagram, sequence diagram,
@@ -1296,7 +1298,7 @@ Remote: ไม่มี (local repo)
 ### 19.2 ยังค้าง
 
 - [ ] Production deploy จริง + Demo URL (ต้องมีบัญชี/credentials ของ platform)
-- [ ] รัน AI eval เต็มรอบหลัง quota reset แล้วเติมตัวเลขใน README/`docs/ai-eval.md`
+- [x] รัน AI eval เต็มรอบหลัง quota reset แล้วเติมตัวเลขใน README/`docs/ai-eval.md` (2026-12-10 ผ่านทุกเกณฑ์)
 - [ ] Screenshots + Demo Video (frontend UI v1.0 พร้อมแล้ว)
 - [ ] Push ขึ้น GitHub เพื่อให้ CI badge แสดงสถานะจริง
 
