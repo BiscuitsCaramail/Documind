@@ -5,7 +5,6 @@ import {
   ListChecks,
   LogOut,
   Menu,
-  MessageSquareText,
   Server,
   X,
 } from "lucide-react";
@@ -21,9 +20,8 @@ import { BrandMark } from "./Brand";
 interface NavItem {
   label: string;
   icon: LucideIcon;
-  to?: string;
+  to: string;
   end?: boolean;
-  hint?: string;
 }
 
 const navItems: NavItem[] = [
@@ -31,7 +29,6 @@ const navItems: NavItem[] = [
   { label: "Documents", icon: FileText, to: "/documents" },
   { label: "Tasks", icon: ListChecks, to: "/tasks" },
   { label: "System health", icon: Server, to: "/system" },
-  { label: "AI Chat", icon: MessageSquareText, hint: "v1.1" },
   { label: "Notifications", icon: Bell, to: "/notifications" },
 ];
 
@@ -63,46 +60,28 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           {navItems.map((item) => {
             const Icon = item.icon;
 
-            if (item.to) {
-              return (
-                <NavLink
-                  key={item.label}
-                  to={item.to}
-                  end={item.end}
-                  onClick={onNavigate}
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${
-                      isActive
-                        ? "bg-lime font-medium text-ink"
-                        : "text-white/60 hover:bg-white/5 hover:text-white"
-                    }`
-                  }
-                >
-                  <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
-                  <span>{item.label}</span>
-                  {item.label === "Notifications" && unreadCount > 0 && (
-                    <span className="ml-auto rounded-full bg-danger px-1.5 py-0.5 font-mono text-[9px] font-semibold leading-none text-white">
-                      {unreadCount > 99 ? "99+" : unreadCount}
-                    </span>
-                  )}
-                </NavLink>
-              );
-            }
-
             return (
-              <div
+              <NavLink
                 key={item.label}
-                aria-disabled="true"
-                className="flex cursor-not-allowed items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm text-white/25"
+                to={item.to}
+                end={item.end}
+                onClick={onNavigate}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${
+                    isActive
+                      ? "bg-lime font-medium text-ink"
+                      : "text-white/60 hover:bg-white/5 hover:text-white"
+                  }`
+                }
               >
-                <span className="flex items-center gap-3">
-                  <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
-                  {item.label}
-                </span>
-                <span className="rounded border border-white/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wide">
-                  {item.hint}
-                </span>
-              </div>
+                <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
+                <span>{item.label}</span>
+                {item.label === "Notifications" && unreadCount > 0 && (
+                  <span className="ml-auto rounded-full bg-danger px-1.5 py-0.5 font-mono text-[9px] font-semibold leading-none text-white">
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                )}
+              </NavLink>
             );
           })}
         </div>
