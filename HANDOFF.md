@@ -3,8 +3,8 @@
 > **Purpose:** ไฟล์นี้สรุปสถานะโปรเจกต์ทั้งหมด เพื่อให้ developer หรือ AI session ใหม่ทำงานต่อได้ทันทีโดยไม่ต้องย้อนอ่านประวัติ conversation
 >
 > **Last updated:** 2026-12-10
-> **Current phase:** Phase 7 — RAG Chat with PDF (กำลังทำ); Phase 6 ✅ เสร็จ (AI eval ผ่าน 2026-12-10)
-> **Next:** ปิด Phase 7 (chat UI + tests) แล้วค่อย production deploy + Demo URL
+> **Current phase:** Phase 8 — v1.2 Automation Notifications ✅ เสร็จ (Phase 1–7 เสร็จทั้งหมด)
+> **Next:** production deploy + Demo URL, Screenshots/Demo Video, แล้วค่อยเริ่ม v1.3 (ถ้ามี)
 
 ---
 
@@ -14,8 +14,8 @@
 |---|---|
 | Project location | `C:\Project1` |
 | Git branch | `main` |
-| HEAD commit | `git log -1` — ล่าสุด: docs AI evaluation + Phase 7 RAG chat |
-| Working tree | สะอาดหลัง commit Phase 7 |
+| HEAD commit | `git log -1` — ล่าสุด: Phase 8 notifications (Celery Beat) |
+| Working tree | สะอาดหลัง commit Phase 8 |
 | Phase 1 — Project Setup | ✅ เสร็จ |
 | Phase 2 — Database & Authentication | ✅ เสร็จ |
 | Phase 3 — Document Upload & Storage | ✅ เสร็จ |
@@ -23,9 +23,10 @@
 | Phase 5 — AI Task Extraction & Task Management | ✅ เสร็จ |
 | Phase 6 — Testing, CI, Deployment & Portfolio | ✅ เสร็จ (CI + docs + eval + Frontend UI v1.0 + AI eval ผ่านทุกเกณฑ์ 2026-12-10); เหลือ deploy/demo |
 | Phase 7 — v1.1 RAG Chat with PDF (pgvector) | ✅ เสร็จ (chunks + embeddings + chat API + chat UI + 13 tests) |
-| Frontend UI v1.1 | ✅ Login/Register, Dashboard, Documents, Detail (PDF viewer + RAG chat), Tasks, System health, 404 |
-| Backend tests | ✅ 66 passed |
-| Coverage | ✅ 92.6% (gate 70%) |
+| Phase 8 — v1.2 Automation Notifications (Celery Beat) | ✅ เสร็จ (notifications table + Beat job + API + UI + 9 tests) |
+| Frontend UI v1.2 | ✅ Login/Register, Dashboard, Documents, Detail (PDF viewer + RAG chat), Tasks, Notifications, System health, 404 |
+| Backend tests | ✅ 75 passed |
+| Coverage | ✅ 93.1% (gate 70%) |
 | CI workflow | ✅ `.github/workflows/ci.yml` (ยังไม่ push เพราะไม่มี remote) |
 | AI evaluation | ✅ รันเต็มรอบ 2026-12-10 ผ่านทุกเกณฑ์ (recall 100%, FP 0%, deadline hallucination 0, JSON valid 100%) |
 | Ruff lint/format | ✅ ผ่าน |
@@ -233,6 +234,7 @@ C:\Project1\
 │   │   │       ├── chat.py          # sessions + ask (RAG)
 │   │   │       ├── documents.py     # upload/list/detail/status/file/delete
 │   │   │       ├── health.py        # liveness/readiness
+│   │   │       ├── notifications.py # list/unread/mark-read
 │   │   │       ├── router.py        # รวม router ทั้งหมด
 │   │   │       ├── tasks.py         # task CRUD/confirm/transition
 │   │   │       └── users.py         # GET /me
@@ -246,6 +248,7 @@ C:\Project1\
 │   │   │   ├── chat_session.py      # chat_sessions
 │   │   │   ├── document.py          # documents
 │   │   │   ├── document_chunk.py    # document_chunks (pgvector 1536)
+│   │   │   ├── notification.py      # notifications (dedup task/type/date)
 │   │   │   ├── summary.py           # summaries (1:1 กับ document)
 │   │   │   ├── task.py              # tasks
 │   │   │   ├── user.py              # users
@@ -255,6 +258,7 @@ C:\Project1\
 │   │   │   ├── chat.py              # citation/session/ask payloads
 │   │   │   ├── document.py
 │   │   │   ├── health.py
+│   │   │   ├── notification.py      # notification list/read payloads
 │   │   │   ├── summary.py
 │   │   │   └── task.py
 │   │   ├── services\
@@ -265,6 +269,7 @@ C:\Project1\
 │   │   │   ├── embedding_service.py # Gemini batchEmbedContents (1536 dims)
 │   │   │   ├── gemini_service.py    # REST call + structured output
 │   │   │   ├── health_service.py
+│   │   │   ├── notification_service.py # due reminders + list/read
 │   │   │   ├── pdf_service.py       # PyMuPDF extract + text layer check
 │   │   │   ├── rag_service.py       # chunk/embed/search/prompt/answer
 │   │   │   ├── rate_limit.py        # Redis fixed-window
@@ -272,7 +277,8 @@ C:\Project1\
 │   │   │   ├── task_service.py      # draft/confirm/transition
 │   │   │   └── storage_service.py   # boto3 S3 upload/get/delete
 │   │   ├── workers\
-│   │   │   ├── celery_app.py        # config + include tasks
+│   │   │   ├── celery_app.py        # config + include tasks + beat_schedule
+│   │   │   ├── notifications.py     # notifications.generate (daily Beat job)
 │   │   │   └── tasks.py             # process_document_task (summary → tasks → embed)
 │   │   ├── database.py              # SQLAlchemy engine/session/Base
 │   │   └── main.py
@@ -284,17 +290,20 @@ C:\Project1\
 │   │       ├── 0002_documents.py
 │   │       ├── 0003_summaries.py
 │   │       ├── 0004_tasks.py
-│   │       └── 0005_rag.py          # pgvector + chunks + chat tables
+│   │       ├── 0005_rag.py          # pgvector + chunks + chat tables
+│   │       └── 0006_notifications.py # notifications + unique dedup
 │   ├── alembic.ini
 │   ├── scripts\
 │   │   ├── eval_ai.py
 │   │   ├── generate_eval_fixtures.py
-│   │   └── reindex_documents.py     # backfill chunks สำหรับเอกสารเก่า
+│   │   ├── reindex_documents.py     # backfill chunks สำหรับเอกสารเก่า
+│   │   └── run_notifications.py     # รัน notification job เอง (idempotent)
 │   ├── tests\
 │   │   ├── conftest.py              # test DB + Redis + S3 bucket fixtures
 │   │   ├── test_auth.py
 │   │   ├── test_documents.py
 │   │   ├── test_health.py
+│   │   ├── test_notifications.py    # due job/list/read/ownership (9 tests)
 │   │   ├── test_processing.py
 │   │   ├── test_rag.py              # chunking/retrieval/chat (13 tests)
 │   │   └── test_tasks.py
@@ -305,11 +314,11 @@ C:\Project1\
 │   ├── src\
 │   │   ├── components\              # AppShell, PdfViewer, ChatPanel, TaskCard, dialogs, guards
 │   │   ├── context\                 # AuthContext (access token in memory)
-│   │   ├── hooks\                   # useHealth
+│   │   ├── hooks\                   # useHealth, useUnreadNotifications
 │   │   ├── lib\                     # errors (รหัส error → ไทย), format (วันที่/ตัวเลข)
-│   │   ├── pages\                   # AuthPage, Dashboard, Documents, DocumentDetail, Tasks, SystemHealth, NotFound
-│   │   ├── services\                # api, auth, chat, documents, tasks
-│   │   ├── types\                   # auth, chat, documents, tasks
+│   │   ├── pages\                   # AuthPage, Dashboard, Documents, DocumentDetail, Tasks, Notifications, SystemHealth, NotFound
+│   │   ├── services\                # api, auth, chat, documents, tasks, notifications
+│   │   ├── types\                   # auth, chat, documents, tasks, notifications
 │   │   ├── App.tsx                  # routes + guards
 │   │   └── main.tsx
 │   └── package.json
@@ -662,7 +671,25 @@ Indexes: `(user_id, document_id, updated_at)`, `(document_id)`
 
 Indexes: `(session_id, created_at)`
 
-### 8.9 Migration Commands
+### 8.9 `notifications`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | UUID PK | `gen_random_uuid()` |
+| `user_id` | UUID FK → users.id | ON DELETE CASCADE |
+| `task_id` | UUID FK → tasks.id | ON DELETE CASCADE |
+| `type` | VARCHAR(20) | CHECK: due_3d / due_1d / due_today |
+| `notify_date` | DATE | วันที่รัน (Asia/Bangkok) ใช้ dedup |
+| `title` | VARCHAR(255) | ข้อความหัวข้อภาษาไทย |
+| `body` | TEXT | ชื่องาน + วันที่กำหนดส่ง |
+| `read_at` | TIMESTAMPTZ NULL | `NULL` = ยังไม่อ่าน |
+| `created_at` | TIMESTAMPTZ | |
+
+Indexes: `(user_id, read_at, created_at)`, `(task_id)`
+Unique: `(task_id, type, notify_date)` → `uq_notifications_task_type_date`
+ใช้ `INSERT … ON CONFLICT DO NOTHING` เพื่อให้ job รันซ้ำในวันเดียวได้โดยไม่สร้างซ้ำ
+
+### 8.10 Migration Commands
 
 ```powershell
 cd C:\Project1
@@ -927,6 +954,21 @@ Error codes: `409 DOCUMENT_NOT_READY`, `409 DOCUMENT_NOT_INDEXED`,
 `404 CHAT_SESSION_NOT_FOUND`, `503 CHAT_AI_UNAVAILABLE`
 ถ้าไม่มี chunk ผ่าน threshold จะตอบ `"ไม่พบข้อมูลนี้ในเอกสาร"` โดยไม่เรียก Gemini
 
+### 9.12 Notifications (v1.2)
+
+| Method | Endpoint | Success |
+|---|---|---|
+| GET | `/notifications?page=&page_size=&unread_only=` | 200 (+ `unread_count`) |
+| GET | `/notifications/unread-count` | 200 |
+| POST | `/notifications/{id}/read` | 200 (idempotent) |
+| POST | `/notifications/read-all` | 200 (`{"updated": n}`) |
+
+Error code: `404 NOTIFICATION_NOT_FOUND`
+
+Job: `notifications.generate` (Celery Beat, ทุกวันตาม `NOTIFICATION_DAILY_HOUR_BANGKOK`)
+สร้าง reminder สำหรับ task `pending`/`in_progress` ที่ครบกำหนดอีก 3 วัน, 1 วัน, และวันนี้
+โดย `INSERT … ON CONFLICT DO NOTHING` บน unique `(task_id, type, notify_date)`
+
 ---
 
 ## 10. Configuration
@@ -976,6 +1018,7 @@ Template: `C:\Project1\.env.example`
 | `RAG_MAX_CONTEXT_CHARS` | `12000` | งบ context |
 | `RAG_HISTORY_MESSAGES` | `6` | ข้อความล่าสุดที่ใช้ |
 | `CHAT_MAX_MESSAGE_CHARS` | `2000` | ความยาวคำถามสูงสุด |
+| `NOTIFICATION_DAILY_HOUR_BANGKOK` | `8` | เวลา (ชั่วโมงไทย) ที่ Celery Beat รัน job เตือน |
 
 ภายใน Docker Compose จะ override:
 - `DATABASE_URL` → host `postgres`
@@ -1000,9 +1043,9 @@ cd backend
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-ผลปัจจุบัน: **66 passed, coverage 92.6%**
+ผลปัจจุบัน: **75 passed, coverage 93.1%**
 
-> processing/tasks/rag tests ใช้ mock Gemini (`monkeypatch`) จึงไม่ต้องใช้ API key จริง
+> processing/tasks/rag/notifications tests ใช้ mock Gemini (`monkeypatch`) จึงไม่ต้องใช้ API key จริง
 > แต่ live end-to-end ต้องตั้ง `GEMINI_API_KEY` — ทดสอบผ่านแล้วด้วย `gemini-3.5-flash` (2026-12-09/10)
 
 ### 11.2 Lint / format
@@ -1057,15 +1100,17 @@ docker compose up -d
 # rebuild หลังแก้ requirements/Dockerfile
 docker compose up -d --build
 
-# ดูสถานะ
+# ดูสถานะ (api, worker, beat, postgres, redis, s3mock)
 docker compose ps
 
 # ดู log
 docker compose logs -f api
 docker compose logs -f worker
+docker compose logs -f beat
 
-# restart เฉพาะ API
+# restart เฉพาะ API / Beat
 docker compose restart api
+docker compose restart beat
 
 # หยุดชั่วคราว (container ยังอยู่)
 docker compose stop
@@ -1088,6 +1133,11 @@ Compose ตั้ง `name: documind` ไว้ ทำให้ชื่อ proj
 (PostgreSQL 16 + extension `vector`) — migration `0005_rag` รัน
 `CREATE EXTENSION IF NOT EXISTS vector` ให้เอง; volume เดิมใช้ต่อได้โดยไม่ต้องลบ
 แต่ถ้าเปลี่ยนกลับไป image `postgres:16-alpine` แบบเดิม chat จะพังเพราะไม่มี extension
+
+**Celery Beat (v1.2):** service `beat` รัน `celery beat` และส่งงาน `notifications.generate`
+เข้าวันละครั้งตาม `NOTIFICATION_DAILY_HOUR_BANGKOK` (default 08:00 เวลาไทย = 01:00 UTC)
+`worker` ต้องรันอยู่ด้วยเพื่อรับงานจากคิว; ถ้าไม่มี beat งานเตือนจะไม่ถูกสร้างอัตโนมัติ
+(แต่ยังรันมือได้ด้วย `python scripts/run_notifications.py`)
 
 **Dev mounts:**
 - `./backend/app` → `/app/app` (hot reload)
@@ -1169,6 +1219,12 @@ Dockerfile ยัง copy `app`, `alembic`, `alembic.ini` เข้า image ส
     - ใช้ canvas render + worker แยก chunk, fit-width, page nav, zoom 50–300%
     - โหลดเฉพาะหน้า Document Detail ด้วย `React.lazy` + `Suspense`
 
+16. **Notification dedup ใช้ `notify_date` = วันที่รัน (เวลาไทย)**
+    - unique `(task_id, type, notify_date)` ทำให้ job รันซ้ำในวันเดียวไม่สร้างซ้ำ
+    - `due_date` เก็บเป็น UTC แต่ job แปลงเป็นวันที่ Asia/Bangkok ก่อนเทียบ
+      (`timezone('Asia/Bangkok', due_date)::date`) เพื่อกันเคสคร่อมเที่ยงคืน UTC
+    - เลือกเฉพาะ task `pending`/`in_progress`; draft/done/cancelled ไม่ถูกเตือน
+
 ---
 
 ## 14. Known Issues / Gotchas
@@ -1187,6 +1243,8 @@ Dockerfile ยัง copy `app`, `alembic`, `alembic.ini` เข้า image ส
 | Gemini `404 model no longer available` | เปลี่ยน `GEMINI_MODEL` เป็นรุ่นที่ `GET /models` คืนมา (ปัจจุบัน `gemini-3.5-flash`) |
 | แก้ `.env` แล้วค่าไม่เปลี่ยน | ต้อง `docker compose up -d --force-recreate api worker` (restart ไม่ reload env) |
 | Gemini `503 UNAVAILABLE` | เป็น transient — retry policy จัดการเอง หรือรอแล้ว reprocess |
+| ไม่มี notification ถูกสร้าง | ตรวจว่า `beat` + `worker` รันอยู่, task เป็น `pending`/`in_progress` และ `due_date` ตรงรอบ 3/1/0 วัน (เวลาไทย) |
+| อยากสร้าง notification ย้อนหลัง | รัน `python scripts/run_notifications.py` (สร้างเฉพาะรอบของวันปัจจุบัน) |
 
 ---
 
@@ -1435,7 +1493,7 @@ Remote: ไม่มี (local repo)
 
 - [ ] Production deploy จริง + Demo URL (ต้องมีบัญชี/credentials ของ platform)
 - [x] รัน AI eval เต็มรอบหลัง quota reset แล้วเติมตัวเลขใน README/`docs/ai-eval.md` (2026-12-10 ผ่านทุกเกณฑ์)
-- [ ] Screenshots + Demo Video (frontend UI v1.0 พร้อมแล้ว)
+- [ ] Screenshots + Demo Video (frontend UI v1.2 พร้อมแล้ว)
 - [ ] Push ขึ้น GitHub เพื่อให้ CI badge แสดงสถานะจริง
 
 ### 19.3 Frontend UI v1.0 (เสร็จ 2026-12-09)
@@ -1448,7 +1506,23 @@ Remote: ไม่มี (local repo)
 - ทดสอบ browser จริงครบ: login, refresh คง session, upload validation, create/edit/delete task,
   transition, draft confirm, failed doc error, queued doc polling, filters, logout, 404, system health
 
-### 19.3 คำสั่งที่เกี่ยวข้อง
+### 19.4 Phase 8 — v1.2 Automation Notifications (เสร็จ 2026-12-10)
+
+- `notifications` model + migration `0006_notifications` + unique `(task_id, type, notify_date)`
+- `notification_service.generate_due_notifications` เลือก task `pending`/`in_progress`
+  ที่ครบกำหนดอีก 3/1/0 วัน (แปลง due_date เป็นวันที่ Asia/Bangkok) และ insert แบบ
+  `ON CONFLICT DO NOTHING`; คืน `{created, skipped, date}`
+- Celery task `notifications.generate` + `beat_schedule` รันวันละครั้งตาม
+  `NOTIFICATION_DAILY_HOUR_BANGKOK` (default 08:00 เวลาไทย = 01:00 UTC)
+- API: list (+unread filter), unread-count, mark read, mark all read
+- Frontend: หน้า `/notifications`, badge บนเมนู, mark read/all, ลิงก์ไปงาน
+- Docker Compose เพิ่ม service `beat`
+- Tests 9 ตัว: 3/1/0 วัน, Bangkok boundary, idempotent run, list/filter, unread,
+  mark read/all, ownership, cascade, Beat schedule
+- Live: รัน `scripts/run_notifications.py` สองครั้ง → `created=2` แล้ว `created=0 skipped=2`;
+  UI แสดง 2 รายการ, badge, mark read/all ทำงาน
+
+### 19.5 คำสั่งที่เกี่ยวข้อง
 
 ```powershell
 # tests + coverage

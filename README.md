@@ -18,18 +18,19 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 
 **ปัญหาที่แก้:** ผู้ใช้เสียเวลาอ่านรายงานประชุม เอกสารงาน และเอกสารการเรียนเพื่อค้นหาสิ่งที่ต้องทำ ระบบจึงสรุปประเด็นสำคัญและแปลงสิ่งที่ต้องดำเนินการเป็น Task ที่จัดการต่อได้
 
-### ขอบเขต v1.1
+### ขอบเขต v1.2
 
 - PDF ที่มี Text Layer เท่านั้น (ไม่ทำ OCR)
 - ไฟล์ไม่เกิน 20 MB และไม่เกิน 100 หน้า (ปรับได้ผ่าน env)
 - ภาษาไทยและอังกฤษ
 - Summary + Key Points, Action Items, Task Draft review, Task management
 - **ถาม-ตอบกับเอกสาร (RAG) พร้อม citation เลขหน้า แยก session ต่อเอกสาร**
+- **In-app Notification: เตือนงานก่อนครบกำหนด 3 วัน / 1 วัน / วันครบกำหนด (Celery Beat)**
 - ประมวลผลเบื้องหลังด้วย Celery + Redis; embedding เก็บใน PostgreSQL + pgvector
 
 ---
 
-## Current Status — Phase 7 (v1.1 RAG Chat)
+## Current Status — Phase 8 (v1.2 Automation Notifications)
 
 | รายการ | สถานะ |
 |---|---|
@@ -65,7 +66,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 | Task CRUD, filter, confirm / bulk confirm, transition rules | ✅ |
 | `GET /documents/{id}/tasks` + ownership isolation | ✅ |
 | Automated tests: task extraction + task management (11 tests) | ✅ |
-| Coverage report + gate ≥ 70% (`pytest-cov`, 92.6%) | ✅ |
+| Coverage report + gate ≥ 70% (`pytest-cov`, 93.1%) | ✅ |
 | GitHub Actions CI: backend lint/tests/coverage + frontend lint/build | ✅ |
 | AI evaluation fixtures 10 ไฟล์ + `scripts/eval_ai.py` | ✅ (ผ่านเกณฑ์ทุกตัว 2026-12-10) |
 | Architecture + ER diagram (`docs/architecture.md`) | ✅ |
@@ -79,6 +80,11 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 | Chat API พร้อม citation จาก chunk จริง + backfill script (`scripts/reindex_documents.py`) | ✅ |
 | Chat UI ในหน้า Document Detail (session list, composer, citation jump ไปหน้า PDF) | ✅ |
 | Automated tests: RAG chunking/retrieval/chat/ownership (13 tests) | ✅ |
+| ตาราง `notifications` + unique `(task_id, type, notify_date)` | ✅ |
+| Celery Beat รันงานเตือนรายวัน 08:00 Asia/Bangkok | ✅ |
+| Notification list / unread count / mark read / mark all read | ✅ |
+| หน้า `/notifications` + badge บนเมนู + ทดสอบ job ซ้ำแบบ idempotent | ✅ |
+| Automated tests: notifications (9 tests) | ✅ |
 | Production deploy + Demo URL | ⏳ รอ credentials/บัญชี platform |
 
 **เกณฑ์ผ่าน Phase 1:** `docker compose up` แล้ว `/api/v1/health/ready` ตอบ `200` และ Frontend แสดงสถานะ connected — **ผ่านแล้ว**
@@ -93,6 +99,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 
 **เกณฑ์ผ่าน Phase 6:** tests ครบ + coverage ≥ 70%, CI เขียว, AI eval ผ่านเกณฑ์, เอกสาร architecture/ER/deployment ครบ — **ผ่านแล้ว** (tests 53 passed / coverage 92.8%, CI เขียว, AI eval รันเต็มรอบ 2026-12-10 ผ่านทุกเกณฑ์: recall 100%, false positive 0%, deadline hallucination 0, JSON valid 100% — ดู [docs/ai-eval.md](docs/ai-eval.md))
 **เกณฑ์ผ่าน Phase 7 (v1.1 RAG Chat):** `document_chunks` + pgvector, ล็อก embedding model/dimension, chunk size/overlap/top-k/threshold, `chat_sessions` + `chat_messages`, citation จาก chunk จริง, แยก session ได้, context ไม่พอ → ตอบว่าไม่พบโดยไม่เรียก Gemini — **ผ่านแล้ว** (tests 66 passed / coverage 92.6%, live test: ถามเรื่อง deadline → ตอบพร้อม `[1]` + citation หน้า 1 similarity 0.65–0.73, ถามราคาทอง → `ไม่พบข้อมูลนี้ในเอกสาร` โดยไม่เรียก generation, คลิก citation → PDF กระโดดไปหน้าที่ถูกต้อง)
+**เกณฑ์ผ่าน Phase 8 (v1.2 Notifications):** ตาราง `notifications` + unique constraint, scheduled job ด้วย Celery Beat, notification list / mark read / unread count, ทดสอบ job ซ้ำ — **ผ่านแล้ว** (tests 75 passed / coverage 93.1%, live: รัน job สองครั้งได้ `created=2` แล้ว `created=0 skipped=2`, UI แสดง badge, mark read และ mark all read ทำงาน)
 
 ส่วน Frontend UI v1.0 และ production deploy + Demo URL: UI เสร็จแล้ว; deploy **รอเลือก platform และ credentials** (ดู [docs/deployment.md](docs/deployment.md))
 
@@ -109,7 +116,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 
 ---
 
-## Frontend UI v1.1
+## Frontend UI v1.2
 
 | Route | หน้า | ความสามารถ |
 |---|---|---|
@@ -118,6 +125,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 | `/documents` | My Documents | อัปโหลด PDF (drag & drop + progress), กรองสถานะ, แบ่งหน้า, ลบ |
 | `/documents/:id` | Document Detail | PDF viewer, summary + key points, task drafts (confirm/bulk), confirmed tasks, reprocess/delete, **RAG chat** (session list, citation chip → กระโดดหน้า PDF) |
 | `/tasks` | My Tasks | กรองตามสถานะ, สร้าง/แก้ไข/ลบ, เปลี่ยนสถานะ, confirm draft |
+| `/notifications` | Notifications | รายการแจ้งเตือน, กรองยังไม่อ่าน, mark read / mark all read, badge บนเมนู, ลิงก์ไปงาน |
 | `/system` | System health | สถานะ API/PostgreSQL/Redis/S3 (poll 15s) |
 | `*` | Not Found | 404 |
 
@@ -168,7 +176,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 | Auth | Argon2 (pwdlib) + JWT (PyJWT) + HttpOnly refresh cookie |
 | AI | Google Gemini API — `gemini-3.5-flash` (summary/tasks/chat) + `gemini-embedding-001` (1536 มิติ) |
 | PDF | PyMuPDF |
-| Background jobs | Celery + Redis |
+| Background jobs | Celery + Redis (worker + Celery Beat) |
 | Object storage | S3Mock (dev) / Cloudflare R2 หรือ S3 (prod) |
 | Containers | Docker Compose |
 | Testing | Pytest + httpx |
@@ -329,6 +337,7 @@ Backend อ่าน `.env` จาก root โดยอัตโนมัติ 
 | `RAG_MAX_CONTEXT_CHARS` | `12000` | งบตัวอักษรของ context |
 | `RAG_HISTORY_MESSAGES` | `6` | จำนวนข้อความล่าสุดที่ใช้ทั้ง retrieval และ prompt |
 | `CHAT_MAX_MESSAGE_CHARS` | `2000` | ความยาวคำถามสูงสุด |
+| `NOTIFICATION_DAILY_HOUR_BANGKOK` | `8` | เวลารัน Celery Beat (ชั่วโมงไทย) |
 | `MAX_JOB_ATTEMPTS` | `3` | จำนวนครั้งสูงสุดก่อน mark `failed` |
 | `PROCESSING_TIMEOUT_MINUTES` | `15` | ใช้ตรวจ stale processing |
 | `QUEUE_TIMEOUT_MINUTES` | `30` | ใช้ตรวจ stale queued |
@@ -337,7 +346,7 @@ Backend อ่าน `.env` จาก root โดยอัตโนมัติ 
 
 ---
 
-## API (Phase 1–7)
+## API (Phase 1–8)
 
 ### Health
 
@@ -567,6 +576,51 @@ Retry policy:
 > เอกสารที่ประมวลผลก่อน v1.1 ไม่มี chunk — รัน `python scripts/reindex_documents.py`
 > (มี `--dry-run`, `--force`, `--document-id`) เพื่อสร้างดัชนีให้เอกสารเดิม
 
+### Notifications (v1.2)
+
+ทุก endpoint ต้องใช้ Bearer token และเห็นเฉพาะ notification ของผู้ใช้เอง
+
+| Method | Endpoint | Success | คำอธิบาย |
+|---|---|---|---|
+| GET | `/api/v1/notifications?page=&page_size=&unread_only=` | 200 | List + `total` + `unread_count` |
+| GET | `/api/v1/notifications/unread-count` | 200 | จำนวนที่ยังไม่อ่าน |
+| POST | `/api/v1/notifications/{id}/read` | 200 | mark read (idempotent) |
+| POST | `/api/v1/notifications/read-all` | 200 | `{"updated": n}` |
+
+**รอบแจ้งเตือน (Bangkok):** 3 วันก่อนครบกำหนด (`due_3d`), 1 วันก่อน (`due_1d`), วันครบกำหนด (`due_today`)
+สำหรับ task สถานะ `pending` / `in_progress` ที่มี `due_date`
+
+- Celery Beat รัน `notifications.generate` ทุกวันเวลา `NOTIFICATION_DAILY_HOUR_BANGKOK` (default 08:00)
+- `notify_date` = วันที่ (เวลาไทย) ที่สร้างแจ้งเตือน ใช้ร่วมกับ `(task_id, type, notify_date)` กันสร้างซ้ำ (INSERT … ON CONFLICT DO NOTHING)
+- รันเองได้ด้วย `python scripts/run_notifications.py` (idempotent)
+- เมื่อ task ถูกลบ → notification ของ task นั้นถูกลบตาม (CASCADE)
+
+```json
+{
+  "items": [
+    {
+      "id": "…",
+      "task_id": "…",
+      "task_title": "เตรียมสไลด์ Demo ให้ลูกค้า ABC",
+      "document_id": "…",
+      "type": "due_today",
+      "notify_date": "2026-12-10",
+      "title": "งานครบกำหนดวันนี้",
+      "body": "“เตรียมสไลด์ Demo ให้ลูกค้า ABC” มีกำหนดส่งวันที่ 10/12/2026",
+      "due_date": "2026-12-10T16:59:59Z",
+      "read_at": null,
+      "created_at": "2026-12-10T01:58:00Z"
+    }
+  ],
+  "page": 1,
+  "page_size": 20,
+  "total": 1,
+  "unread_count": 1
+}
+```
+
+- ไม่พบ notification หรือเป็นของผู้อื่น → `404 NOTIFICATION_NOT_FOUND`
+
 ---
 
 ## Project Structure
@@ -575,30 +629,30 @@ Retry policy:
 Project1/
 ├── backend/
 │   ├── app/
-│   │   ├── api/v1/          # health, auth, users, documents, tasks, chat routers
+│   │   ├── api/v1/          # health, auth, users, documents, tasks, chat, notifications routers
 │   │   ├── core/            # config, logging, errors, security
-│   │   ├── models/          # users, refresh_tokens, documents, summaries, tasks, chunks, chat
+│   │   ├── models/          # users, tokens, documents, summaries, tasks, chunks, chat, notifications
 │   │   ├── schemas/         # Pydantic request/response models
-│   │   ├── services/        # health, storage, auth, documents, pdf, gemini, embedding, rag, chat, task_*
-│   │   ├── workers/         # Celery app + process_document_task (summary → tasks → embed)
+│   │   ├── services/        # health, storage, auth, documents, pdf, gemini, embedding, rag, chat, task_*, notification
+│   │   ├── workers/         # Celery app + Beat schedule + process_document_task + notification job
 │   │   ├── database.py      # SQLAlchemy engine/session
 │   │   └── main.py
-│   ├── alembic/             # migrations (0001_auth … 0005_rag)
-│   ├── scripts/             # generate_eval_fixtures.py, eval_ai.py, reindex_documents.py
-│   ├── tests/               # health + auth + documents + processing + tasks integration tests
+│   ├── alembic/             # migrations (0001_auth … 0006_notifications)
+│   ├── scripts/             # eval fixtures, eval_ai, reindex_documents, run_notifications
+│   ├── tests/               # health + auth + documents + processing + tasks + rag + notifications
 │   │   └── fixtures/        # 10 synthetic PDFs + ai_eval.json
 │   ├── Dockerfile
 │   ├── requirements.txt
 │   └── pyproject.toml
 ├── frontend/
 │   └── src/
-│       ├── components/      # AppShell, PdfViewer, TaskCard, dialogs, guards, badges
+│       ├── components/      # AppShell, PdfViewer, ChatPanel, TaskCard, dialogs, guards
 │       ├── context/         # AuthContext (access token in memory)
-│       ├── hooks/           # useHealth
+│       ├── hooks/           # useHealth, useUnreadNotifications
 │       ├── lib/             # error code → ข้อความไทย, วันที่/ตัวเลข format
-│       ├── pages/           # Auth, Dashboard, Documents, DocumentDetail, Tasks, SystemHealth, NotFound
-│       ├── services/        # api client (refresh single-flight), auth, documents, tasks
-│       └── types/           # auth / documents / tasks
+│       ├── pages/           # Auth, Dashboard, Documents, DocumentDetail, Tasks, Notifications, SystemHealth, NotFound
+│       ├── services/        # api client (refresh single-flight), auth, documents, tasks, chat, notifications
+│       └── types/           # auth / documents / tasks / chat / notifications
 ├── docs/
 │   ├── architecture.md      # Mermaid: system, sequence, ER, lifecycle
 │   ├── ai-eval.md           # AI quality metrics + per-fixture results
@@ -631,7 +685,7 @@ npm.cmd run lint
 npm.cmd run build
 ```
 
-Phase 1–7 มี **66 tests** ครอบคลุม liveness/readiness, error envelope, auth ทั้งหมด
+Phase 1–8 มี **75 tests** ครอบคลุม liveness/readiness, error envelope, auth ทั้งหมด
 (register, login, cookie, refresh rotation, reuse detection, logout, rate limit),
 การจัดการเอกสาร (upload, magic bytes, ขนาด, จำนวนหน้า, quota 3 ระดับ,
 list/detail/status/file/delete, ownership isolation, ชื่อไฟล์, stale timeout),
@@ -642,8 +696,10 @@ draft creation, confirm/bulk confirm, transition rules, ownership isolation,
 reprocess draft cleanup, การลบเอกสารโดยคง task ที่ยืนยันแล้ว)
 และ RAG chat (chunking/page boundary/overlap, index replace, similarity filter,
 no-context guard, citation mapping, session CRUD, ownership, cascade delete, AI 503)
+และ notifications (3/1/0 วัน, Bangkok calendar boundary, idempotent job, list/filter,
+unread count, mark read/all, ownership, cascade, Beat schedule)
 โดยใช้ฐานข้อมูลแยก `documind_test`, Redis DB 15 และ bucket แยก `documind-test-files`
-Coverage ปัจจุบัน **92.6%** และ CI บังคับขั้นต่ำ **70%** ผ่าน `--cov-fail-under=70`
+Coverage ปัจจุบัน **93.1%** และ CI บังคับขั้นต่ำ **70%** ผ่าน `--cov-fail-under=70`
 
 **CI (GitHub Actions)** รันอัตโนมัติเมื่อ push/PR ไป `main`:
 backend (ruff + alembic + pytest + coverage) และ frontend (oxlint + tsc + vite build)
@@ -672,11 +728,11 @@ cd backend
 | 5 | Action item extraction + Task management | ✅ |
 | 6 | Testing, CI/CD, deployment, portfolio docs | ✅ (เหลือ production deploy + Demo URL) |
 | 7 | v1.1 RAG Chat with PDF (pgvector) | ✅ |
-| 8 | v1.2 Automation Notifications (Celery Beat) | ยังไม่เริ่ม |
+| 8 | v1.2 Automation Notifications (Celery Beat) | ✅ |
 
 ---
 
-## Known Limitations (v1.1)
+## Known Limitations (v1.2)
 
 - ไม่รองรับ PDF สแกน / ไม่มี OCR (เอกสารที่ `failed NO_TEXT_LAYER` จึงแชทไม่ได้)
 - ไม่มี email verification
@@ -687,6 +743,8 @@ cd backend
 - RAG เป็น cross-lingual (ถามไทย/เอกสารอังกฤษได้) แต่ similarity อยู่ราว 0.60–0.75
   ถ้าคำถามกว้างเกินไปอาจตก threshold แล้วได้คำตอบ "ไม่พบข้อมูลนี้ในเอกสาร" (ตั้งใจให้ปลอดภัยไว้ก่อน)
 - Chat เป็นแบบ sync ต่อคำถาม (ยังไม่ stream) และไม่มีความจำข้าม session
+- Notification เป็น in-app เท่านั้น (ไม่มี email/SMS), รันวันละครั้ง และอัปเดตด้วย polling
+- ถ้า job ไม่ได้รันในวันนั้น รอบที่ข้ามไปจะไม่ถูกย้อนหลัง (job จะสร้างเฉพาะรอบของวันปัจจุบัน)
 - Demo สาธารณะมี quota จำกัดเพื่อคุมค่าใช้จ่าย
 
 ---

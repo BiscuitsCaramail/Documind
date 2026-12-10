@@ -1,14 +1,15 @@
 # DocuMind AI — Deployment Guide
 
-คู่มือ deploy v1.0 ขึ้น production แบบ step-by-step พร้อม checklist ตามแผนข้อ 13.2
+คู่มือ deploy v1.2 ขึ้น production แบบ step-by-step พร้อม checklist ตามแผนข้อ 13.2
 ตัวอย่างใช้สแตกฟรี-tier ที่เหมาะกับ portfolio:
 
 | ส่วน | บริการที่แนะนำ | หมายเหตุ |
 |---|---|---|
 | Frontend | Vercel (หรือ Cloudflare Pages) | static build จาก Vite |
 | API | Render Web Service (Docker) | รัน Alembic ก่อน start |
-| Worker | Render Background Worker (Docker เดียวกัน) | คำสั่ง Celery |
-| PostgreSQL | Neon (หรือ Render Postgres) | ต้องมี `gen_random_uuid()` = pgcrypto/pg13+ |
+| Worker | Render Background Worker (Docker เดียวกัน) | คำสั่ง Celery worker |
+| Beat | Render Background Worker (Docker เดียวกัน) | คำสั่ง Celery beat (หรือ cron รายวัน) |
+| PostgreSQL | Neon (หรือ Render Postgres) | ต้องมี `gen_random_uuid()` = pgcrypto/pg13+ และ `vector` |
 | Redis | Upstash (`rediss://`) | Celery broker + rate limit |
 | Object storage | Cloudflare R2 (S3-compatible) | bucket private |
 
@@ -101,7 +102,21 @@ celery -A app.workers.celery_app.celery_app worker --loglevel=INFO --concurrency
 - ใส่ env ชุดเดียวกับ API (ต้องมี `DATABASE_URL`, `REDIS_URL`, `S3_*`, `GEMINI_*`)
 - ไม่ต้อง expose port และไม่ต้อง health check HTTP
 
-### 3.3 Migration
+### 3.3 Celery Beat (v1.2)
+
+- ใช้ image เดียวกันและ env ชุดเดียวกับ worker
+- **Start command:**
+
+```bash
+celery -A app.workers.celery_app.celery_app beat --loglevel=INFO
+```
+
+- Beat ส่งงาน `notifications.generate` วันละครั้งตาม `NOTIFICATION_DAILY_HOUR_BANGKOK`
+  (default 08:00 เวลาไทย = 01:00 UTC); ต้องมี worker รันอยู่เพื่อประมวลผล
+- ไม่ต้อง expose port; ถ้า platform ไม่รองรับ process ค้าง ใช้ cron job รายวันเรียก
+  `python scripts/run_notifications.py` แทนได้ (idempotent)
+
+### 3.4 Migration
 
 - API start command รัน `alembic upgrade head` อัตโนมัติแล้ว
 - ถ้า platform ไม่รองรับ start command แบบ `sh -c` ให้ทำ release command แยก
@@ -151,6 +166,13 @@ REDIS_URL=rediss://default:<pass>@<host>:<port>
 GEMINI_API_KEY=<key>
 GEMINI_MODEL=gemini-3.5-flash
 MAX_SUMMARY_CHARS=60000
+
+# RAG
+EMBEDDING_MODEL=gemini-embedding-001
+EMBEDDING_DIMENSION=1536
+
+# Notifications
+NOTIFICATION_DAILY_HOUR_BANGKOK=8
 
 # Storage
 S3_ENDPOINT_URL=https://<account_id>.r2.cloudflarestorage.com

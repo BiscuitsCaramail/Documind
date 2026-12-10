@@ -130,6 +130,8 @@ erDiagram
     DOCUMENTS ||--o{ DOCUMENT_CHUNKS : "indexed as"
     DOCUMENTS ||--o{ CHAT_SESSIONS : "chat about"
     CHAT_SESSIONS ||--o{ CHAT_MESSAGES : "contains"
+    USERS ||--o{ NOTIFICATIONS : "receives"
+    TASKS ||--o{ NOTIFICATIONS : "triggers"
 
     USERS {
         uuid id PK
@@ -223,6 +225,18 @@ erDiagram
         varchar model_name
         timestamptz created_at
     }
+
+    NOTIFICATIONS {
+        uuid id PK
+        uuid user_id FK
+        uuid task_id FK
+        varchar type "due_3d|due_1d|due_today"
+        date notify_date "UK with task_id + type"
+        varchar title
+        text body
+        timestamptz read_at
+        timestamptz created_at
+    }
 ```
 
 **ข้อกำหนดที่สำคัญ**
@@ -239,6 +253,10 @@ erDiagram
   (ลบเอกสาร = ลบ chunks + แชททั้งหมดของเอกสารนั้น)
 - `document_chunks.embedding` ต้องเป็น `vector(1536)` ตาม `EMBEDDING_DIMENSION`
   — เปลี่ยนมิติต้องสร้าง migration ใหม่และ reindex ทั้งหมด
+- `notifications.task_id` / `notifications.user_id` → `ON DELETE CASCADE`
+  (ลบ task = ลบ reminder ของ task นั้น; ลบ user = ลบทั้งหมด)
+- unique `notifications (task_id, type, notify_date)` กันแจ้งซ้ำ; index
+  `(user_id, read_at, created_at)` สำหรับ list/unread count
 
 ### 3.1 RAG query flow (v1.1)
 
@@ -263,6 +281,30 @@ sequenceDiagram
         API-->>UI: answer + citation chips (page numbers)
     end
 ```
+
+### 3.2 Notification flow (v1.2)
+
+```mermaid
+sequenceDiagram
+    participant Beat as Celery Beat (daily 08:00 BKK)
+    participant Worker as Celery Worker
+    participant DB as PostgreSQL
+    participant UI as Notifications UI
+
+    Beat->>Worker: notifications.generate
+    Worker->>DB: SELECT tasks pending/in_progress
+    Note over Worker,DB: due_date::date AT TIME ZONE 'Asia/Bangkok'<br/>IN (today, today+1, today+3)
+    Worker->>DB: INSERT notifications ... ON CONFLICT DO NOTHING
+    Worker-->>Beat: {created, skipped, date}
+
+    UI->>DB: GET /notifications (+ unread badge poll 60s)
+    UI->>DB: POST /notifications/{id}/read
+    UI->>DB: POST /notifications/read-all
+```
+
+- `notify_date` = วันที่รัน (Asia/Bangkok); unique `(task_id, type, notify_date)` ทำให้ job
+  รันซ้ำในวันเดียวไม่สร้างรายการซ้ำ
+- ถ้า job ไม่ได้รันในวันนั้น รอบที่ข้ามจะไม่ถูกสร้างย้อนหลัง
 
 ---
 
