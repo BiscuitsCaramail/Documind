@@ -127,6 +127,9 @@ erDiagram
     USERS ||--o{ TASKS : "owns"
     DOCUMENTS ||--o| SUMMARIES : "has one"
     DOCUMENTS ||--o{ TASKS : "produces drafts"
+    DOCUMENTS ||--o{ DOCUMENT_CHUNKS : "indexed as"
+    DOCUMENTS ||--o{ CHAT_SESSIONS : "chat about"
+    CHAT_SESSIONS ||--o{ CHAT_MESSAGES : "contains"
 
     USERS {
         uuid id PK
@@ -190,6 +193,36 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
     }
+
+    DOCUMENT_CHUNKS {
+        uuid id PK
+        uuid document_id FK
+        uuid user_id FK
+        int chunk_index "UK with document_id"
+        int page_number
+        text content
+        vector embedding "vector(1536)"
+        timestamptz created_at
+    }
+
+    CHAT_SESSIONS {
+        uuid id PK
+        uuid user_id FK
+        uuid document_id FK
+        varchar title
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    CHAT_MESSAGES {
+        uuid id PK
+        uuid session_id FK
+        varchar role "user|assistant"
+        text content
+        jsonb citations
+        varchar model_name
+        timestamptz created_at
+    }
 ```
 
 **ข้อกำหนดที่สำคัญ**
@@ -200,6 +233,36 @@ erDiagram
 - `summaries.document_id` → `ON DELETE CASCADE` (1 เอกสารมี summary ได้ 1 รายการ)
 - `tasks.status` และ `tasks.priority` มี CHECK constraint
 - index: `(user_id, status, due_date)`, `(document_id)`, `documents(user_id, created_at DESC)`, `documents(status)`
+- `document_chunks` → `ON DELETE CASCADE` จากทั้ง `documents` และ `users`;
+  unique `(document_id, chunk_index)`; HNSW index บน `embedding` ด้วย `vector_cosine_ops`
+- `chat_sessions.document_id` / `chat_messages.session_id` → `ON DELETE CASCADE`
+  (ลบเอกสาร = ลบ chunks + แชททั้งหมดของเอกสารนั้น)
+- `document_chunks.embedding` ต้องเป็น `vector(1536)` ตาม `EMBEDDING_DIMENSION`
+  — เปลี่ยนมิติต้องสร้าง migration ใหม่และ reindex ทั้งหมด
+
+### 3.1 RAG query flow (v1.1)
+
+```mermaid
+sequenceDiagram
+    participant UI as Chat UI
+    participant API as POST /chat/sessions/{id}/messages
+    participant DB as PostgreSQL + pgvector
+    participant G1 as Gemini Embedding
+    participant G2 as Gemini (chat)
+
+    UI->>API: question (≤ 2,000 chars)
+    API->>DB: load session + last 6 messages
+    API->>G1: embed(2 recent user turns + question)
+    API->>DB: ORDER BY embedding <=> query LIMIT 6 (similarity ≥ 0.60)
+    alt no chunk passes threshold
+        API-->>UI: "ไม่พบข้อมูลนี้ในเอกสาร" (no Gemini call)
+    else has context
+        API->>G2: grounded prompt + numbered context + history
+        G2-->>API: JSON {answer, used_sources, insufficient}
+        API->>DB: save user + assistant messages (citations = real chunks)
+        API-->>UI: answer + citation chips (page numbers)
+    end
+```
 
 ---
 

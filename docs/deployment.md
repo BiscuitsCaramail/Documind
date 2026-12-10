@@ -42,6 +42,9 @@
 2. คัดลอก connection string แล้วแปลงเป็น driver ของโปรเจกต์:
    `postgresql+psycopg://USER:PASSWORD@HOST/DBNAME?sslmode=require`
 3. ตรวจว่า extension `pgcrypto` ใช้ได้ (migration ใช้ `gen_random_uuid()`)
+4. ตรวจว่า extension **`vector` (pgvector)** ใช้ได้ — migration `0005_rag` รัน
+   `CREATE EXTENSION IF NOT EXISTS vector` (Neon/Render รองรับ; ถ้า self-host
+   ใช้ image `pgvector/pgvector:pg16` แทน `postgres:16`) และต้องการสิทธิ์สร้าง index แบบ HNSW
 
 ### 2.2 Redis (Upstash)
 
@@ -107,6 +110,16 @@ celery -A app.workers.celery_app.celery_app worker --loglevel=INFO --concurrency
 ```bash
 alembic upgrade head
 ```
+
+- หลัง deploy v1.1 ครั้งแรก ให้ backfill ดัชนีของเอกสารที่ประมวลผลไว้ก่อนหน้า:
+
+```bash
+python scripts/reindex_documents.py --dry-run   # ดูว่าจะทำอะไร
+python scripts/reindex_documents.py             # สร้าง chunks + embeddings
+```
+
+- `EMBEDDING_DIMENSION` ต้องตรงกับ `vector(1536)` ใน migration; ถ้าเปลี่ยนโมเดล/มิติ
+  ต้องเขียน migration แปลงคอลัมน์และ reindex ทั้งหมด (`--force`)
 
 ---
 

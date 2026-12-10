@@ -18,17 +18,18 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 
 **ปัญหาที่แก้:** ผู้ใช้เสียเวลาอ่านรายงานประชุม เอกสารงาน และเอกสารการเรียนเพื่อค้นหาสิ่งที่ต้องทำ ระบบจึงสรุปประเด็นสำคัญและแปลงสิ่งที่ต้องดำเนินการเป็น Task ที่จัดการต่อได้
 
-### ขอบเขต v1.0
+### ขอบเขต v1.1
 
 - PDF ที่มี Text Layer เท่านั้น (ไม่ทำ OCR)
 - ไฟล์ไม่เกิน 20 MB และไม่เกิน 100 หน้า (ปรับได้ผ่าน env)
 - ภาษาไทยและอังกฤษ
 - Summary + Key Points, Action Items, Task Draft review, Task management
-- ประมวลผลเบื้องหลังด้วย Celery + Redis
+- **ถาม-ตอบกับเอกสาร (RAG) พร้อม citation เลขหน้า แยก session ต่อเอกสาร**
+- ประมวลผลเบื้องหลังด้วย Celery + Redis; embedding เก็บใน PostgreSQL + pgvector
 
 ---
 
-## Current Status — Phase 6
+## Current Status — Phase 7 (v1.1 RAG Chat)
 
 | รายการ | สถานะ |
 |---|---|
@@ -64,7 +65,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 | Task CRUD, filter, confirm / bulk confirm, transition rules | ✅ |
 | `GET /documents/{id}/tasks` + ownership isolation | ✅ |
 | Automated tests: task extraction + task management (11 tests) | ✅ |
-| Coverage report + gate ≥ 70% (`pytest-cov`, 92.8%) | ✅ |
+| Coverage report + gate ≥ 70% (`pytest-cov`, 92.6%) | ✅ |
 | GitHub Actions CI: backend lint/tests/coverage + frontend lint/build | ✅ |
 | AI evaluation fixtures 10 ไฟล์ + `scripts/eval_ai.py` | ✅ (ผ่านเกณฑ์ทุกตัว 2026-12-10) |
 | Architecture + ER diagram (`docs/architecture.md`) | ✅ |
@@ -72,6 +73,12 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 | Frontend UI v1.0: Login/Register, Dashboard, Documents, Detail, Tasks, System health | ✅ |
 | PDF viewer ด้วย `pdfjs-dist` (page nav + zoom + fit width) | ✅ |
 | Protected routes + refresh single-flight + access token ใน memory | ✅ |
+| pgvector + migration `0005_rag` (`document_chunks`, `chat_sessions`, `chat_messages`) | ✅ |
+| Embedding `gemini-embedding-001` (1536 มิติ) + chunk 1,000/150 แยกตามหน้า | ✅ |
+| Retrieval top-k 6 + similarity threshold 0.60 + guard เมื่อ context ไม่พอ | ✅ |
+| Chat API พร้อม citation จาก chunk จริง + backfill script (`scripts/reindex_documents.py`) | ✅ |
+| Chat UI ในหน้า Document Detail (session list, composer, citation jump ไปหน้า PDF) | ✅ |
+| Automated tests: RAG chunking/retrieval/chat/ownership (13 tests) | ✅ |
 | Production deploy + Demo URL | ⏳ รอ credentials/บัญชี platform |
 
 **เกณฑ์ผ่าน Phase 1:** `docker compose up` แล้ว `/api/v1/health/ready` ตอบ `200` และ Frontend แสดงสถานะ connected — **ผ่านแล้ว**
@@ -85,6 +92,8 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 **เกณฑ์ผ่าน Phase 5:** extraction ผ่านเกณฑ์ข้อ 11.2, draft ไม่ซ้ำหลัง reprocess, transition ที่ผิดถูก reject — **ผ่านแล้ว** (live test: PDF 2 หน้า → `completed`, ได้ 4 task drafts, due date 2027-03-15 → `16:59:59Z`, `draft → done` = `422 INVALID_STATUS_TRANSITION`, reprocess ได้ draft ชุดใหม่ 4 รายการโดยไม่ทวีคูณ และ task ที่ยืนยันแล้วยังอยู่)
 
 **เกณฑ์ผ่าน Phase 6:** tests ครบ + coverage ≥ 70%, CI เขียว, AI eval ผ่านเกณฑ์, เอกสาร architecture/ER/deployment ครบ — **ผ่านแล้ว** (tests 53 passed / coverage 92.8%, CI เขียว, AI eval รันเต็มรอบ 2026-12-10 ผ่านทุกเกณฑ์: recall 100%, false positive 0%, deadline hallucination 0, JSON valid 100% — ดู [docs/ai-eval.md](docs/ai-eval.md))
+**เกณฑ์ผ่าน Phase 7 (v1.1 RAG Chat):** `document_chunks` + pgvector, ล็อก embedding model/dimension, chunk size/overlap/top-k/threshold, `chat_sessions` + `chat_messages`, citation จาก chunk จริง, แยก session ได้, context ไม่พอ → ตอบว่าไม่พบโดยไม่เรียก Gemini — **ผ่านแล้ว** (tests 66 passed / coverage 92.6%, live test: ถามเรื่อง deadline → ตอบพร้อม `[1]` + citation หน้า 1 similarity 0.65–0.73, ถามราคาทอง → `ไม่พบข้อมูลนี้ในเอกสาร` โดยไม่เรียก generation, คลิก citation → PDF กระโดดไปหน้าที่ถูกต้อง)
+
 ส่วน Frontend UI v1.0 และ production deploy + Demo URL: UI เสร็จแล้ว; deploy **รอเลือก platform และ credentials** (ดู [docs/deployment.md](docs/deployment.md))
 
 ---
@@ -100,14 +109,14 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 
 ---
 
-## Frontend UI v1.0
+## Frontend UI v1.1
 
 | Route | หน้า | ความสามารถ |
 |---|---|---|
 | `/login`, `/register` | Auth | validation, แสดง error จาก `error.code` เป็นภาษาไทย |
 | `/` | Dashboard | นับเอกสาร/งาน, กำหนดส่งถัดไป, เอกสารล่าสุด |
 | `/documents` | My Documents | อัปโหลด PDF (drag & drop + progress), กรองสถานะ, แบ่งหน้า, ลบ |
-| `/documents/:id` | Document Detail | PDF viewer, summary + key points, task drafts (confirm/bulk), confirmed tasks, reprocess/delete |
+| `/documents/:id` | Document Detail | PDF viewer, summary + key points, task drafts (confirm/bulk), confirmed tasks, reprocess/delete, **RAG chat** (session list, citation chip → กระโดดหน้า PDF) |
 | `/tasks` | My Tasks | กรองตามสถานะ, สร้าง/แก้ไข/ลบ, เปลี่ยนสถานะ, confirm draft |
 | `/system` | System health | สถานะ API/PostgreSQL/Redis/S3 (poll 15s) |
 | `*` | Not Found | 404 |
@@ -155,9 +164,9 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 | Backend | Python 3.12 + FastAPI |
 | Validation | Pydantic v2 / pydantic-settings |
 | ORM / Migration | SQLAlchemy 2.0 (sync) + Alembic |
-| Database | PostgreSQL 16 |
+| Database | PostgreSQL 16 + pgvector (HNSW, cosine) |
 | Auth | Argon2 (pwdlib) + JWT (PyJWT) + HttpOnly refresh cookie |
-| AI | Google Gemini API (Phase 4–5) |
+| AI | Google Gemini API — `gemini-3.5-flash` (summary/tasks/chat) + `gemini-embedding-001` (1536 มิติ) |
 | PDF | PyMuPDF |
 | Background jobs | Celery + Redis |
 | Object storage | S3Mock (dev) / Cloudflare R2 หรือ S3 (prod) |
@@ -311,6 +320,15 @@ Backend อ่าน `.env` จาก root โดยอัตโนมัติ 
 | `GEMINI_TIMEOUT_SECONDS` | `60` | Timeout ต่อครั้ง |
 | `MAX_SUMMARY_CHARS` | `60000` | จำนวนตัวอักษรสูงสุดที่ส่งให้ AI |
 | `MIN_TEXT_LENGTH` | `50` | ต่ำกว่านี้ถือว่าไม่มี text layer |
+| `EMBEDDING_MODEL` | `gemini-embedding-001` | โมเดล embedding (ล็อกใน migration 1536 มิติ) |
+| `EMBEDDING_DIMENSION` | `1536` | ขนาดเวกเตอร์ ต้องตรงกับ `document_chunks.embedding` |
+| `RAG_CHUNK_SIZE` | `1000` | ตัวอักษรต่อ chunk |
+| `RAG_CHUNK_OVERLAP` | `150` | overlap ระหว่าง chunk |
+| `RAG_TOP_K` | `6` | จำนวน chunk ที่ดึงมาเป็น context |
+| `RAG_SIMILARITY_THRESHOLD` | `0.60` | cosine similarity ขั้นต่ำก่อนส่งให้ AI |
+| `RAG_MAX_CONTEXT_CHARS` | `12000` | งบตัวอักษรของ context |
+| `RAG_HISTORY_MESSAGES` | `6` | จำนวนข้อความล่าสุดที่ใช้ทั้ง retrieval และ prompt |
+| `CHAT_MAX_MESSAGE_CHARS` | `2000` | ความยาวคำถามสูงสุด |
 | `MAX_JOB_ATTEMPTS` | `3` | จำนวนครั้งสูงสุดก่อน mark `failed` |
 | `PROCESSING_TIMEOUT_MINUTES` | `15` | ใช้ตรวจ stale processing |
 | `QUEUE_TIMEOUT_MINUTES` | `30` | ใช้ตรวจ stale queued |
@@ -319,7 +337,7 @@ Backend อ่าน `.env` จาก root โดยอัตโนมัติ 
 
 ---
 
-## API (Phase 1–5)
+## API (Phase 1–7)
 
 ### Health
 
@@ -507,6 +525,48 @@ Retry policy:
 { "confirmed": 3, "skipped": 1 }
 ```
 
+### Chat — RAG (v1.1)
+
+ทุก endpoint ต้องใช้ Bearer token และเข้าถึงได้เฉพาะเอกสาร/แชทของผู้ใช้เอง
+ใช้ได้เฉพาะเอกสารที่ `completed` และมี `document_chunks` แล้ว
+
+| Method | Endpoint | Success | คำอธิบาย |
+|---|---|---|---|
+| GET | `/api/v1/chat/sessions?document_id=` | 200 | รายการแชทของเอกสาร (เรียงล่าสุด) |
+| POST | `/api/v1/chat/sessions` | 201 | เปิดแชทใหม่ (`document_id`, `title` ไม่บังคับ) |
+| GET | `/api/v1/chat/sessions/{id}` | 200 | รายละเอียด + ข้อความทั้งหมด |
+| DELETE | `/api/v1/chat/sessions/{id}` | 204 | ลบแชท (messages cascade) |
+| POST | `/api/v1/chat/sessions/{id}/messages` | 201 | ถามคำถาม → ได้ `user_message` + `assistant_message` |
+
+**Flow:** embed คำถาม (`RETRIEVAL_QUERY`) → cosine similarity กับ chunk ของเอกสาร (HNSW index)
+→ เอา top-k 6 ที่ ≥ 0.60 → ประกอบ context พร้อมเลขหน้า → Gemini ตอบเป็น JSON
+(`answer`, `used_sources`, `insufficient`) → map citation กลับเป็น chunk จริง
+
+```json
+{
+  "session": { "id": "…", "title": "กำหนดส่งงาน…", "message_count": 2 },
+  "user_message": { "role": "user", "content": "…", "citations": [] },
+  "assistant_message": {
+    "role": "assistant",
+    "content": "ทีม operations ต้องอัปเดต incident runbook ภายในวันที่ 2027-02-01 [1]",
+    "citations": [
+      { "source_number": 1, "page_number": 1, "similarity": 0.7267,
+        "snippet": "Quarterly operations review. …", "chunk_id": "…" }
+    ],
+    "model_name": "gemini-3.5-flash"
+  }
+}
+```
+
+- ถ้าไม่มี chunk ไหนผ่าน threshold → ตอบ `"ไม่พบข้อมูลนี้ในเอกสาร"` **โดยไม่เรียก Gemini** (ประหยัด quota และกันการเดา)
+- ถ้า Gemini ประเมินว่า context ไม่พอ (`insufficient`) → ตอบข้อความเดียวกันและไม่แนบ citation
+- คำถามตามบริบท (follow-up) ใช้ 2 user turn ล่าสุดช่วยตอน embed
+- เอกสารที่ยังไม่พร้อม → `409 DOCUMENT_NOT_READY`; ยังไม่มีดัชนี → `409 DOCUMENT_NOT_INDEXED`
+- AI ล่ม/โควตาหมด → `503 CHAT_AI_UNAVAILABLE` (ข้อความไทยฝั่ง UI)
+
+> เอกสารที่ประมวลผลก่อน v1.1 ไม่มี chunk — รัน `python scripts/reindex_documents.py`
+> (มี `--dry-run`, `--force`, `--document-id`) เพื่อสร้างดัชนีให้เอกสารเดิม
+
 ---
 
 ## Project Structure
@@ -515,16 +575,16 @@ Retry policy:
 Project1/
 ├── backend/
 │   ├── app/
-│   │   ├── api/v1/          # health, auth, users, documents, tasks routers
+│   │   ├── api/v1/          # health, auth, users, documents, tasks, chat routers
 │   │   ├── core/            # config, logging, errors, security
-│   │   ├── models/          # users, refresh_tokens, documents, summaries, tasks
+│   │   ├── models/          # users, refresh_tokens, documents, summaries, tasks, chunks, chat
 │   │   ├── schemas/         # Pydantic request/response models
-│   │   ├── services/        # health, storage, auth, documents, pdf, gemini, task_extraction, task_service
-│   │   ├── workers/         # Celery app + process_document_task
+│   │   ├── services/        # health, storage, auth, documents, pdf, gemini, embedding, rag, chat, task_*
+│   │   ├── workers/         # Celery app + process_document_task (summary → tasks → embed)
 │   │   ├── database.py      # SQLAlchemy engine/session
 │   │   └── main.py
-│   ├── alembic/             # migrations (0001_auth … 0004_tasks)
-│   ├── scripts/             # generate_eval_fixtures.py, eval_ai.py
+│   ├── alembic/             # migrations (0001_auth … 0005_rag)
+│   ├── scripts/             # generate_eval_fixtures.py, eval_ai.py, reindex_documents.py
 │   ├── tests/               # health + auth + documents + processing + tasks integration tests
 │   │   └── fixtures/        # 10 synthetic PDFs + ai_eval.json
 │   ├── Dockerfile
@@ -571,17 +631,19 @@ npm.cmd run lint
 npm.cmd run build
 ```
 
-Phase 1–6 มี **53 tests** ครอบคลุม liveness/readiness, error envelope, auth ทั้งหมด
+Phase 1–7 มี **66 tests** ครอบคลุม liveness/readiness, error envelope, auth ทั้งหมด
 (register, login, cookie, refresh rotation, reuse detection, logout, rate limit),
 การจัดการเอกสาร (upload, magic bytes, ขนาด, จำนวนหน้า, quota 3 ระดับ,
 list/detail/status/file/delete, ownership isolation, ชื่อไฟล์, stale timeout),
 การประมวลผล PDF (text extraction, text layer ว่าง, Gemini parser, retry,
-atomic claim, duplicate delivery, reprocess, summary isolation, enqueue failure)
-และ task management (date normalization พ.ศ./timezone, structured output validation,
+atomic claim, duplicate delivery, reprocess, summary isolation, enqueue failure),
+task management (date normalization พ.ศ./timezone, structured output validation,
 draft creation, confirm/bulk confirm, transition rules, ownership isolation,
 reprocess draft cleanup, การลบเอกสารโดยคง task ที่ยืนยันแล้ว)
+และ RAG chat (chunking/page boundary/overlap, index replace, similarity filter,
+no-context guard, citation mapping, session CRUD, ownership, cascade delete, AI 503)
 โดยใช้ฐานข้อมูลแยก `documind_test`, Redis DB 15 และ bucket แยก `documind-test-files`
-Coverage ปัจจุบัน **92.8%** และ CI บังคับขั้นต่ำ **70%** ผ่าน `--cov-fail-under=70`
+Coverage ปัจจุบัน **92.6%** และ CI บังคับขั้นต่ำ **70%** ผ่าน `--cov-fail-under=70`
 
 **CI (GitHub Actions)** รันอัตโนมัติเมื่อ push/PR ไป `main`:
 backend (ruff + alembic + pytest + coverage) และ frontend (oxlint + tsc + vite build)
@@ -608,20 +670,23 @@ cd backend
 | 3 | Document upload + storage + ownership | ✅ |
 | 4 | PDF processing + AI summary | ✅ |
 | 5 | Action item extraction + Task management | ✅ |
-| 6 | Testing, CI/CD, deployment, portfolio docs | กำลังทำ (CI + docs + eval harness + Frontend UI v1.0 เสร็จ; รอ AI quota และ production deploy) |
-| 7 | v1.1 RAG Chat with PDF (pgvector) | ยังไม่เริ่ม |
+| 6 | Testing, CI/CD, deployment, portfolio docs | ✅ (เหลือ production deploy + Demo URL) |
+| 7 | v1.1 RAG Chat with PDF (pgvector) | ✅ |
 | 8 | v1.2 Automation Notifications (Celery Beat) | ยังไม่เริ่ม |
 
 ---
 
-## Known Limitations (v1.0)
+## Known Limitations (v1.1)
 
-- ไม่รองรับ PDF สแกน / ไม่มี OCR
+- ไม่รองรับ PDF สแกน / ไม่มี OCR (เอกสารที่ `failed NO_TEXT_LAYER` จึงแชทไม่ได้)
 - ไม่มี email verification
-- Summary ไม่เก็บเวอร์ชันเก่า (reprocess = overwrite)
+- Summary ไม่เก็บเวอร์ชันเก่า (reprocess = overwrite); chunk ถูก rebuild ทั้งชุดตอน reprocess
 - อัปเดตสถานะด้วย polling ไม่ใช่ real-time
 - คุณภาพ AI ขึ้นกับ text layer และภาษาของเอกสาร
 - วันที่สัมพัทธ์ไม่ถูก resolve (ยึดหลัก "ห้ามเดา")
+- RAG เป็น cross-lingual (ถามไทย/เอกสารอังกฤษได้) แต่ similarity อยู่ราว 0.60–0.75
+  ถ้าคำถามกว้างเกินไปอาจตก threshold แล้วได้คำตอบ "ไม่พบข้อมูลนี้ในเอกสาร" (ตั้งใจให้ปลอดภัยไว้ก่อน)
+- Chat เป็นแบบ sync ต่อคำถาม (ยังไม่ stream) และไม่มีความจำข้าม session
 - Demo สาธารณะมี quota จำกัดเพื่อคุมค่าใช้จ่าย
 
 ---

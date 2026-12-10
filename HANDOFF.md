@@ -14,17 +14,18 @@
 |---|---|
 | Project location | `C:\Project1` |
 | Git branch | `main` |
-| HEAD commit | `git log -1` — ล่าสุด: frontend UI v1.0 + pdf viewer width fix |
-| Working tree | สะอาดหลัง commit งาน frontend |
+| HEAD commit | `git log -1` — ล่าสุด: docs AI evaluation + Phase 7 RAG chat |
+| Working tree | สะอาดหลัง commit Phase 7 |
 | Phase 1 — Project Setup | ✅ เสร็จ |
 | Phase 2 — Database & Authentication | ✅ เสร็จ |
 | Phase 3 — Document Upload & Storage | ✅ เสร็จ |
 | Phase 4 — PDF Processing & AI Summary | ✅ เสร็จ |
 | Phase 5 — AI Task Extraction & Task Management | ✅ เสร็จ |
 | Phase 6 — Testing, CI, Deployment & Portfolio | ✅ เสร็จ (CI + docs + eval + Frontend UI v1.0 + AI eval ผ่านทุกเกณฑ์ 2026-12-10); เหลือ deploy/demo |
-| Frontend UI v1.0 | ✅ Login/Register, Dashboard, Documents, Detail (PDF viewer), Tasks, System health, 404 |
-| Backend tests | ✅ 53 passed |
-| Coverage | ✅ 92.8% (gate 70%) |
+| Phase 7 — v1.1 RAG Chat with PDF (pgvector) | ✅ เสร็จ (chunks + embeddings + chat API + chat UI + 13 tests) |
+| Frontend UI v1.1 | ✅ Login/Register, Dashboard, Documents, Detail (PDF viewer + RAG chat), Tasks, System health, 404 |
+| Backend tests | ✅ 66 passed |
+| Coverage | ✅ 92.6% (gate 70%) |
 | CI workflow | ✅ `.github/workflows/ci.yml` (ยังไม่ push เพราะไม่มี remote) |
 | AI evaluation | ✅ รันเต็มรอบ 2026-12-10 ผ่านทุกเกณฑ์ (recall 100%, FP 0%, deadline hallucination 0, JSON valid 100%) |
 | Ruff lint/format | ✅ ผ่าน |
@@ -229,9 +230,11 @@ C:\Project1\
 │   │   │   ├── deps.py              # get_current_user (Bearer JWT)
 │   │   │   └── v1\
 │   │   │       ├── auth.py          # register/login/refresh/logout
+│   │   │       ├── chat.py          # sessions + ask (RAG)
 │   │   │       ├── documents.py     # upload/list/detail/status/file/delete
 │   │   │       ├── health.py        # liveness/readiness
 │   │   │       ├── router.py        # รวม router ทั้งหมด
+│   │   │       ├── tasks.py         # task CRUD/confirm/transition
 │   │   │       └── users.py         # GET /me
 │   │   ├── core\
 │   │   │   ├── config.py            # pydantic-settings, อ่าน .env root
@@ -239,27 +242,38 @@ C:\Project1\
 │   │   │   ├── logging.py           # JSON logging + request_id
 │   │   │   └── security.py          # Argon2, JWT, refresh token hash
 │   │   ├── models\
+│   │   │   ├── chat_message.py      # chat_messages
+│   │   │   ├── chat_session.py      # chat_sessions
 │   │   │   ├── document.py          # documents
+│   │   │   ├── document_chunk.py    # document_chunks (pgvector 1536)
 │   │   │   ├── summary.py           # summaries (1:1 กับ document)
+│   │   │   ├── task.py              # tasks
 │   │   │   ├── user.py              # users
 │   │   │   └── refresh_token.py     # refresh_tokens
 │   │   ├── schemas\
 │   │   │   ├── auth.py
+│   │   │   ├── chat.py              # citation/session/ask payloads
 │   │   │   ├── document.py
 │   │   │   ├── health.py
-│   │   │   └── summary.py
+│   │   │   ├── summary.py
+│   │   │   └── task.py
 │   │   ├── services\
 │   │   │   ├── auth_service.py      # register/login/rotate/revoke
+│   │   │   ├── chat_service.py      # session CRUD + ask orchestration
 │   │   │   ├── document_processing.py # claim/status/summary upsert
 │   │   │   ├── document_service.py  # upload validation, quota, ownership
+│   │   │   ├── embedding_service.py # Gemini batchEmbedContents (1536 dims)
 │   │   │   ├── gemini_service.py    # REST call + structured output
 │   │   │   ├── health_service.py
 │   │   │   ├── pdf_service.py       # PyMuPDF extract + text layer check
+│   │   │   ├── rag_service.py       # chunk/embed/search/prompt/answer
 │   │   │   ├── rate_limit.py        # Redis fixed-window
+│   │   │   ├── task_extraction.py   # Gemini → task drafts
+│   │   │   ├── task_service.py      # draft/confirm/transition
 │   │   │   └── storage_service.py   # boto3 S3 upload/get/delete
 │   │   ├── workers\
 │   │   │   ├── celery_app.py        # config + include tasks
-│   │   │   └── tasks.py             # process_document_task
+│   │   │   └── tasks.py             # process_document_task (summary → tasks → embed)
 │   │   ├── database.py              # SQLAlchemy engine/session/Base
 │   │   └── main.py
 │   ├── alembic\
@@ -269,27 +283,33 @@ C:\Project1\
 │   │       ├── 0001_auth.py
 │   │       ├── 0002_documents.py
 │   │       ├── 0003_summaries.py
-│   │       └── 0004_tasks.py
+│   │       ├── 0004_tasks.py
+│   │       └── 0005_rag.py          # pgvector + chunks + chat tables
 │   ├── alembic.ini
+│   ├── scripts\
+│   │   ├── eval_ai.py
+│   │   ├── generate_eval_fixtures.py
+│   │   └── reindex_documents.py     # backfill chunks สำหรับเอกสารเก่า
 │   ├── tests\
 │   │   ├── conftest.py              # test DB + Redis + S3 bucket fixtures
 │   │   ├── test_auth.py
 │   │   ├── test_documents.py
 │   │   ├── test_health.py
 │   │   ├── test_processing.py
+│   │   ├── test_rag.py              # chunking/retrieval/chat (13 tests)
 │   │   └── test_tasks.py
 │   ├── Dockerfile
 │   ├── requirements.txt
 │   └── pyproject.toml
 ├── frontend\
 │   ├── src\
-│   │   ├── components\              # AppShell, PdfViewer, TaskCard, TaskFormDialog, dialogs, guards
+│   │   ├── components\              # AppShell, PdfViewer, ChatPanel, TaskCard, dialogs, guards
 │   │   ├── context\                 # AuthContext (access token in memory)
 │   │   ├── hooks\                   # useHealth
 │   │   ├── lib\                     # errors (รหัส error → ไทย), format (วันที่/ตัวเลข)
 │   │   ├── pages\                   # AuthPage, Dashboard, Documents, DocumentDetail, Tasks, SystemHealth, NotFound
-│   │   ├── services\                # api, auth, documents, tasks
-│   │   ├── types\                   # auth, documents, tasks
+│   │   ├── services\                # api, auth, chat, documents, tasks
+│   │   ├── types\                   # auth, chat, documents, tasks
 │   │   ├── App.tsx                  # routes + guards
 │   │   └── main.tsx
 │   └── package.json
@@ -583,7 +603,66 @@ Indexes: `(user_id, created_at DESC)`, `(status)`
 - 1 เอกสารมี summary ได้ 1 แถว (UPSERT ด้วย `ON CONFLICT (document_id)`)
 - v1.0 ไม่เก็บประวัติ summary เวอร์ชันเก่า
 
-### 8.5 Migration Commands
+### 8.5 `tasks`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | UUID PK | `gen_random_uuid()` |
+| `user_id` | UUID FK → users.id | ON DELETE CASCADE |
+| `document_id` | UUID FK → documents.id NULL | ON DELETE SET NULL |
+| `title` | VARCHAR(255) | |
+| `description` | TEXT | default `''` |
+| `priority` | VARCHAR(10) | CHECK: low/medium/high, default medium |
+| `due_date` | TIMESTAMPTZ NULL | เก็บเป็น UTC (23:59:59 Bangkok) |
+| `status` | VARCHAR(20) | CHECK: draft/pending/in_progress/done/cancelled |
+| `source_page` | INTEGER NULL | หน้าอ้างอิงจาก PDF |
+| `confirmed_at` / `completed_at` | TIMESTAMPTZ NULL | |
+| `created_at` / `updated_at` | TIMESTAMPTZ | |
+
+Indexes: `(user_id, status, due_date)`, `(document_id)`; CHECK constraints บน priority/status
+
+### 8.6 `document_chunks`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | UUID PK | `gen_random_uuid()` |
+| `document_id` | UUID FK → documents.id | ON DELETE CASCADE |
+| `user_id` | UUID FK → users.id | ON DELETE CASCADE |
+| `chunk_index` | INTEGER | UNIQUE กับ `document_id` |
+| `page_number` | INTEGER | 1-based ใช้ทำ citation |
+| `content` | TEXT | ข้อความ chunk (≤ `RAG_CHUNK_SIZE`) |
+| `embedding` | `vector(1536)` | pgvector, cosine |
+| `created_at` | TIMESTAMPTZ | |
+
+Indexes: `(document_id)`, `(user_id)`, HNSW `embedding vector_cosine_ops`
+
+### 8.7 `chat_sessions`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | UUID PK | `gen_random_uuid()` |
+| `user_id` | UUID FK → users.id | ON DELETE CASCADE |
+| `document_id` | UUID FK → documents.id | ON DELETE CASCADE |
+| `title` | VARCHAR(120) | default `แชทใหม่`, ตั้งจากคำถามแรก |
+| `created_at` / `updated_at` | TIMESTAMPTZ | `updated_at` ใช้เรียง session |
+
+Indexes: `(user_id, document_id, updated_at)`, `(document_id)`
+
+### 8.8 `chat_messages`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | UUID PK | `gen_random_uuid()` |
+| `session_id` | UUID FK → chat_sessions.id | ON DELETE CASCADE |
+| `role` | VARCHAR(10) | CHECK: user/assistant |
+| `content` | TEXT | |
+| `citations` | JSONB | array ของ citation (chunk_id, page, snippet, similarity) |
+| `model_name` | VARCHAR(100) NULL | `NULL` เมื่อตอบว่าไม่พบข้อมูล |
+| `created_at` | TIMESTAMPTZ | |
+
+Indexes: `(session_id, created_at)`
+
+### 8.9 Migration Commands
 
 ```powershell
 cd C:\Project1
@@ -805,6 +884,49 @@ Response `202`:
 
 **Reprocess (202):** ใช้ได้เฉพาะ `completed`/`failed`; คืน document ที่ `status=queued`
 
+### 9.10 Tasks
+
+| Method | Endpoint | Success |
+|---|---|---|
+| GET | `/tasks?status=&document_id=&page=&page_size=` | 200 |
+| POST | `/tasks` | 201 (สร้างเป็น `pending` เท่านั้น) |
+| GET | `/tasks/{id}` | 200 |
+| PATCH | `/tasks/{id}` | 200 (partial update + transition) |
+| DELETE | `/tasks/{id}` | 204 |
+| POST | `/tasks/{id}/confirm` | 200 (`draft` → `pending`) |
+| POST | `/tasks/confirm-bulk` | 200 (`{"task_ids": [...]}`) |
+
+Transition ที่อนุญาต: `draft → pending|cancelled`, `pending → in_progress|done|cancelled`,
+`in_progress → done|pending|cancelled`, `done → in_progress`, `cancelled → pending`
+
+### 9.11 Chat (RAG, v1.1)
+
+| Method | Endpoint | Success |
+|---|---|---|
+| GET | `/chat/sessions?document_id=` | 200 |
+| POST | `/chat/sessions` | 201 |
+| GET | `/chat/sessions/{id}` | 200 (messages + citations) |
+| DELETE | `/chat/sessions/{id}` | 204 |
+| POST | `/chat/sessions/{id}/messages` | 201 (`{"content": "..."}`) |
+
+```json
+{
+  "session": { "id": "uuid", "title": "กำหนดส่ง…", "message_count": 2 },
+  "user_message": { "role": "user", "content": "…", "citations": [] },
+  "assistant_message": {
+    "role": "assistant",
+    "content": "ทีม operations ต้องอัปเดต incident runbook ภายในวันที่ 2027-02-01 [1]",
+    "citations": [{ "source_number": 1, "page_number": 1, "similarity": 0.7267,
+                    "snippet": "Quarterly operations review…", "chunk_id": "uuid" }],
+    "model_name": "gemini-3.5-flash"
+  }
+}
+```
+
+Error codes: `409 DOCUMENT_NOT_READY`, `409 DOCUMENT_NOT_INDEXED`,
+`404 CHAT_SESSION_NOT_FOUND`, `503 CHAT_AI_UNAVAILABLE`
+ถ้าไม่มี chunk ผ่าน threshold จะตอบ `"ไม่พบข้อมูลนี้ในเอกสาร"` โดยไม่เรียก Gemini
+
 ---
 
 ## 10. Configuration
@@ -845,6 +967,15 @@ Template: `C:\Project1\.env.example`
 | `MAX_SUMMARY_CHARS` | `60000` | ตัดข้อความก่อนส่ง AI |
 | `MIN_TEXT_LENGTH` | `50` | ต่ำกว่านี้ = `NO_TEXT_LAYER` |
 | `MAX_JOB_ATTEMPTS` | `3` | จำนวนครั้งก่อน mark `failed` |
+| `EMBEDDING_MODEL` | `gemini-embedding-001` | ล็อก 1536 มิติตาม migration |
+| `EMBEDDING_DIMENSION` | `1536` | ต้องตรงกับ `document_chunks.embedding` |
+| `RAG_CHUNK_SIZE` | `1000` | ตัวอักษรต่อ chunk |
+| `RAG_CHUNK_OVERLAP` | `150` | overlap |
+| `RAG_TOP_K` | `6` | จำนวน chunk ที่ดึงมา |
+| `RAG_SIMILARITY_THRESHOLD` | `0.60` | cosine ขั้นต่ำ |
+| `RAG_MAX_CONTEXT_CHARS` | `12000` | งบ context |
+| `RAG_HISTORY_MESSAGES` | `6` | ข้อความล่าสุดที่ใช้ |
+| `CHAT_MAX_MESSAGE_CHARS` | `2000` | ความยาวคำถามสูงสุด |
 
 ภายใน Docker Compose จะ override:
 - `DATABASE_URL` → host `postgres`
@@ -869,10 +1000,10 @@ cd backend
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-ผลปัจจุบัน: **52 passed**
+ผลปัจจุบัน: **66 passed, coverage 92.6%**
 
-> processing tests ใช้ mock Gemini (`monkeypatch`) จึงไม่ต้องใช้ API key จริง
-> แต่ live end-to-end ต้องตั้ง `GEMINI_API_KEY` — ทดสอบผ่านแล้วด้วย `gemini-3.5-flash` (2026-12-09)
+> processing/tasks/rag tests ใช้ mock Gemini (`monkeypatch`) จึงไม่ต้องใช้ API key จริง
+> แต่ live end-to-end ต้องตั้ง `GEMINI_API_KEY` — ทดสอบผ่านแล้วด้วย `gemini-3.5-flash` (2026-12-09/10)
 
 ### 11.2 Lint / format
 
@@ -952,6 +1083,11 @@ docker compose down -v
 - `documind_s3mock_data`
 
 Compose ตั้ง `name: documind` ไว้ ทำให้ชื่อ project/volume คงที่แม้ย้ายโฟลเดอร์
+
+**pgvector (v1.1):** service `postgres` ใช้ image `pgvector/pgvector:pg16`
+(PostgreSQL 16 + extension `vector`) — migration `0005_rag` รัน
+`CREATE EXTENSION IF NOT EXISTS vector` ให้เอง; volume เดิมใช้ต่อได้โดยไม่ต้องลบ
+แต่ถ้าเปลี่ยนกลับไป image `postgres:16-alpine` แบบเดิม chat จะพังเพราะไม่มี extension
 
 **Dev mounts:**
 - `./backend/app` → `/app/app` (hot reload)
