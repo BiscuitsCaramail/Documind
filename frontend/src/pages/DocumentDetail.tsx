@@ -15,6 +15,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ChatPanel } from "../components/ChatPanel";
 import { PageHeader } from "../components/PageHeader";
 import { StatePanel } from "../components/StatePanel";
 import { DocumentStatusPill, PriorityLabel, TaskStatusPill } from "../components/StatusBadge";
@@ -46,7 +47,9 @@ export function DocumentDetail() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [pdfPage, setPdfPage] = useState<number | undefined>(undefined);
   const settledStatusRef = useRef<string | null>(null);
+  const pdfSectionRef = useRef<HTMLElement>(null);
 
   const documentQuery = useQuery({
     queryKey: ["document", documentId],
@@ -395,7 +398,7 @@ export function DocumentDetail() {
       )}
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[1.4fr_1fr] lg:items-start">
-        <section className="min-w-0 rounded-2xl border border-line bg-white">
+        <section ref={pdfSectionRef} className="min-w-0 rounded-2xl border border-line bg-white">
           <div className="flex items-center justify-between border-b border-line/70 px-4 py-3">
             <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted">
               PDF preview
@@ -435,7 +438,7 @@ export function DocumentDetail() {
                   </div>
                 }
               >
-                <PdfViewer src={pdfUrl} title={document.filename} />
+                <PdfViewer src={pdfUrl} title={document.filename} page={pdfPage} />
               </Suspense>
             )}
           </div>
@@ -666,6 +669,16 @@ export function DocumentDetail() {
           </section>
         </div>
       </div>
+
+      {isCompleted && (
+        <ChatPanel
+          documentId={documentId}
+          onCitationClick={(page) => {
+            setPdfPage(page);
+            pdfSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}
+        />
+      )}
 
       <ConfirmDialog
         open={confirmDelete}

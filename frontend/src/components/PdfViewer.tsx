@@ -9,9 +9,11 @@ GlobalWorkerOptions.workerSrc = workerSrc;
 interface PdfViewerProps {
   src: string;
   title?: string;
+  /** Jump to this page whenever the value changes (e.g. from a citation chip). */
+  page?: number;
 }
 
-export function PdfViewer({ src, title }: PdfViewerProps) {
+export function PdfViewer({ src, title, page }: PdfViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
@@ -59,6 +61,11 @@ export function PdfViewer({ src, title }: PdfViewerProps) {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  useEffect(() => {
+    if (!pdf || !page) return;
+    setPageNumber(Math.min(Math.max(1, page), pdf.numPages));
+  }, [pdf, page]);
 
   useEffect(() => {
     if (!pdf || !canvasRef.current) return;

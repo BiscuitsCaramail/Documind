@@ -24,6 +24,10 @@ export const ERROR_MESSAGES: Record<string, string> = {
   AI_RATE_LIMITED: "AI ถูกใช้งานครบโควตาชั่วคราว กรุณาลองใหม่ภายหลัง",
   TASK_NOT_FOUND: "ไม่พบงานนี้",
   INVALID_STATUS_TRANSITION: "ไม่สามารถเปลี่ยนสถานะงานในลำดับนี้ได้",
+  DOCUMENT_NOT_READY: "เอกสารยังประมวลผลไม่เสร็จ กรุณารอให้เสร็จก่อนแชท",
+  DOCUMENT_NOT_INDEXED: "เอกสารนี้ยังไม่มีดัชนีค้นหา กรุณาสั่งประมวลผลใหม่",
+  CHAT_SESSION_NOT_FOUND: "ไม่พบแชทนี้",
+  CHAT_AI_UNAVAILABLE: "AI ไม่พร้อมใช้งานชั่วคราว กรุณาลองใหม่ภายหลัง",
 };
 
 export function translateErrorCode(code?: string | null, fallback?: string): string {
