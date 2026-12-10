@@ -12,6 +12,7 @@ from app.database import Base
 
 if TYPE_CHECKING:
     from app.models.document import Document
+    from app.models.notification import Notification
     from app.models.refresh_token import RefreshToken
     from app.models.task import Task
 
@@ -52,6 +53,11 @@ class User(Base):
         passive_deletes=True,
     )
     tasks: Mapped[list[Task]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    notifications: Mapped[list[Notification]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
         passive_deletes=True,

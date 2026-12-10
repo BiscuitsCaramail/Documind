@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     RAG_HISTORY_MESSAGES: int = 6
     CHAT_MAX_MESSAGE_CHARS: int = 2000
 
+    # Notifications (v1.2)
+    # Celery Beat runs the due-task reminder once a day at this Bangkok hour.
+    NOTIFICATION_DAILY_HOUR_BANGKOK: int = 8
+
     # Object storage
     S3_ENDPOINT_URL: str = "http://localhost:9090"
     S3_REGION: str = "us-east-1"

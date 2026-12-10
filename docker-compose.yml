@@ -134,6 +134,35 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Celery Beat schedules the daily due-task notification job (v1.2).
+  beat:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: documind-beat
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-documind}
+      REDIS_URL: redis://redis:6379/0
+      S3_ENDPOINT_URL: http://s3mock:9090
+    command:
+      [
+        "celery",
+        "-A",
+        "app.workers.celery_app.celery_app",
+        "beat",
+        "--loglevel=info",
+      ]
+    volumes:
+      - ./backend/app:/app/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   redis_data:

@@ -109,8 +109,8 @@ def _clean_state():
     with engine.begin() as connection:
         connection.execute(
             text(
-                "TRUNCATE TABLE chat_messages, chat_sessions, document_chunks, "
-                "tasks, summaries, documents, refresh_tokens, users CASCADE"
+                "TRUNCATE TABLE notifications, chat_messages, chat_sessions, "
+                "document_chunks, tasks, summaries, documents, refresh_tokens, users CASCADE"
             )
         )
 
