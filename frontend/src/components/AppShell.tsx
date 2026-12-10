@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 
 import { useAuth } from "../context/AuthContext";
+import { useUnreadNotifications } from "../hooks/useUnreadNotifications";
 import { initials } from "../lib/format";
 import { BrandMark } from "./Brand";
 
@@ -31,11 +32,13 @@ const navItems: NavItem[] = [
   { label: "Tasks", icon: ListChecks, to: "/tasks" },
   { label: "System health", icon: Server, to: "/system" },
   { label: "AI Chat", icon: MessageSquareText, hint: "v1.1" },
-  { label: "Notifications", icon: Bell, hint: "v1.2" },
+  { label: "Notifications", icon: Bell, to: "/notifications" },
 ];
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { user, logout } = useAuth();
+  const unreadQuery = useUnreadNotifications();
+  const unreadCount = unreadQuery.data?.unread_count ?? 0;
 
   return (
     <>
@@ -77,6 +80,11 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                 >
                   <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
                   <span>{item.label}</span>
+                  {item.label === "Notifications" && unreadCount > 0 && (
+                    <span className="ml-auto rounded-full bg-danger px-1.5 py-0.5 font-mono text-[9px] font-semibold leading-none text-white">
+                      {unreadCount > 99 ? "99+" : unreadCount}
+                    </span>
+                  )}
                 </NavLink>
               );
             }
@@ -126,7 +134,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/25">
           DocuMind AI v0.1.0
         </p>
-        <p className="mt-1 text-[11px] text-white/30">v1.0 · Document & Task workspace</p>
+        <p className="mt-1 text-[11px] text-white/30">v1.2 · Document, Task & Notification workspace</p>
       </div>
     </>
   );

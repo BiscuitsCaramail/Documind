@@ -28,6 +28,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   DOCUMENT_NOT_INDEXED: "เอกสารนี้ยังไม่มีดัชนีค้นหา กรุณาสั่งประมวลผลใหม่",
   CHAT_SESSION_NOT_FOUND: "ไม่พบแชทนี้",
   CHAT_AI_UNAVAILABLE: "AI ไม่พร้อมใช้งานชั่วคราว กรุณาลองใหม่ภายหลัง",
+  NOTIFICATION_NOT_FOUND: "ไม่พบการแจ้งเตือนนี้",
 };
 
 export function translateErrorCode(code?: string | null, fallback?: string): string {

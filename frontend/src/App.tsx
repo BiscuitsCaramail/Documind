@@ -8,6 +8,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { DocumentDetail } from "./pages/DocumentDetail";
 import { Documents } from "./pages/Documents";
 import { NotFound } from "./pages/NotFound";
+import { Notifications } from "./pages/Notifications";
 import { SystemHealth } from "./pages/SystemHealth";
 import { Tasks } from "./pages/Tasks";
 
@@ -26,6 +27,7 @@ export default function App() {
             <Route path="/documents" element={<Documents />} />
             <Route path="/documents/:documentId" element={<DocumentDetail />} />
             <Route path="/tasks" element={<Tasks />} />
+            <Route path="/notifications" element={<Notifications />} />
             <Route path="/system" element={<SystemHealth />} />
             <Route path="*" element={<NotFound />} />
           </Route>
