@@ -58,6 +58,7 @@ flowchart LR
 | AI output | Gemini `responseSchema` + Pydantic validation ก่อนบันทึก |
 | สิทธิ์เข้าถึง | ownership check ทุก endpoint; ข้อมูลคนอื่นตอบ `404` |
 | ความลับ | `.env` ถูก ignore, เฉพาะ `.env.example` ที่ commit |
+| เพดาน AI | Redis budget รายวัน (Bangkok) + pause flag; worker หยุดเมื่อชนเพดาน |
 
 ---
 
@@ -305,6 +306,25 @@ sequenceDiagram
 - `notify_date` = วันที่รัน (Asia/Bangkok); unique `(task_id, type, notify_date)` ทำให้ job
   รันซ้ำในวันเดียวไม่สร้างรายการซ้ำ
 - ถ้า job ไม่ได้รันในวันนั้น รอบที่ข้ามจะไม่ถูกสร้างย้อนหลัง
+
+### 3.3 AI quota guard (v1.2 automation)
+
+```mermaid
+flowchart TD
+    CALL["API / Worker calls Gemini"] --> CONS["quota_service.consume(kind)"]
+    CONS -->|"paused?"| BLOCK["raise AI_QUOTA_EXHAUSTED (503)"]
+    CONS -->|"under limit"| SEND["send request"]
+    CONS -->|"crosses limit"| TRIP["trip(): pause + marker (TTL to midnight BKK)"]
+    SEND -->|"429 from provider"| TRIP
+    TRIP --> SUP["supervisor: stop celery worker"]
+    SUP -->|"next Bangkok day"| REQ["re-enqueue queued docs + clear pause"]
+    REQ --> START["worker started again"]
+```
+
+- counter แยก `generation` (summary/tasks/chat) และ `embedding` (ต่อข้อความ)
+- เอกสารที่ถูกตัดกลางทางกลับเป็น `queued` ด้วย `attempt_count = 0` (ไม่กิน retry)
+- ระหว่าง pause ไม่ตัดสิน `QUEUE_TIMEOUT` และไม่รับอัปโหลดใหม่
+- Celery Beat (notifications) ไม่เรียก AI จึงไม่หยุดตามรอบ pause
 
 ---
 

@@ -85,6 +85,9 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 | Notification list / unread count / mark read / mark all read | ✅ |
 | หน้า `/notifications` + badge บนเมนู + ทดสอบ job ซ้ำแบบ idempotent | ✅ |
 | Automated tests: notifications (9 tests) | ✅ |
+| Worker + Beat เปิดเองเมื่อ logon (Startup shortcut + supervisor) | ✅ |
+| เพดานโควตา AI รายวัน + หยุด worker อัตโนมัติเมื่อโควตาใกล้หมด | ✅ |
+| หน้า System health แสดงโควตา AI และเวลากลับมาทำงาน | ✅ |
 | Production deploy + Demo URL | ⏳ รอ credentials/บัญชี platform |
 
 **เกณฑ์ผ่าน Phase 1:** `docker compose up` แล้ว `/api/v1/health/ready` ตอบ `200` และ Frontend แสดงสถานะ connected — **ผ่านแล้ว**
@@ -100,6 +103,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 **เกณฑ์ผ่าน Phase 6:** tests ครบ + coverage ≥ 70%, CI เขียว, AI eval ผ่านเกณฑ์, เอกสาร architecture/ER/deployment ครบ — **ผ่านแล้ว** (tests 53 passed / coverage 92.8%, CI เขียว, AI eval รันเต็มรอบ 2026-12-10 ผ่านทุกเกณฑ์: recall 100%, false positive 0%, deadline hallucination 0, JSON valid 100% — ดู [docs/ai-eval.md](docs/ai-eval.md))
 **เกณฑ์ผ่าน Phase 7 (v1.1 RAG Chat):** `document_chunks` + pgvector, ล็อก embedding model/dimension, chunk size/overlap/top-k/threshold, `chat_sessions` + `chat_messages`, citation จาก chunk จริง, แยก session ได้, context ไม่พอ → ตอบว่าไม่พบโดยไม่เรียก Gemini — **ผ่านแล้ว** (tests 66 passed / coverage 92.6%, live test: ถามเรื่อง deadline → ตอบพร้อม `[1]` + citation หน้า 1 similarity 0.65–0.73, ถามราคาทอง → `ไม่พบข้อมูลนี้ในเอกสาร` โดยไม่เรียก generation, คลิก citation → PDF กระโดดไปหน้าที่ถูกต้อง)
 **เกณฑ์ผ่าน Phase 8 (v1.2 Notifications):** ตาราง `notifications` + unique constraint, scheduled job ด้วย Celery Beat, notification list / mark read / unread count, ทดสอบ job ซ้ำ — **ผ่านแล้ว** (tests 75 passed / coverage 93.1%, live: รัน job สองครั้งได้ `created=2` แล้ว `created=0 skipped=2`, UI แสดง badge, mark read และ mark all read ทำงาน)
+**เกณฑ์ผ่าน Phase 9 (Worker automation + AI quota guard):** worker/beat เปิดเองเมื่อ logon, เพดาน AI รายวันนับรวมทุก generation/embedding, ชนเพดานแล้ว worker หยุดเอง + เอกสารกลับไป `queued`, เอกสารถูกส่งเข้าคิวใหม่ให้เองวันถัดไป — **ผ่านแล้ว** (tests 84 passed / coverage 92.5%; live: trip quota แล้ว supervisor สั่งหยุด worker ภายใน 20 วิ, `clear_pause` แล้ว worker กลับมา `ready` เอง; หน่วง Docker ตอนบูตด้วย)
 
 ส่วน Frontend UI v1.0 และ production deploy + Demo URL: UI เสร็จแล้ว; deploy **รอเลือก platform และ credentials** (ดู [docs/deployment.md](docs/deployment.md))
 
@@ -277,7 +281,13 @@ npm run dev
 ```powershell
 docker compose down          # หยุด containers, เก็บข้อมูล
 docker compose down -v       # หยุดและลบ volumes ทั้งหมด (ข้อมูลหาย)
+
+# หยุด worker/beat ที่ supervisor ดูแล (ไม่ให้เปิดเองตอน logon)
+powershell -ExecutionPolicy Bypass -File backend\scripts\install_autostart.ps1 -Remove
 ```
+
+> ถ้ารัน worker ใน Docker (`docker compose up`) ไม่ต้องเปิด supervisor บนเครื่องซ้ำ — ใช้อย่างใดอย่างหนึ่ง
+> (ถ้าเปิดทั้งคู่ งานจะไม่ถูกประมวลผลซ้ำ เพราะ `claim_document` เป็น atomic)
 
 ---
 
@@ -296,6 +306,38 @@ uvicorn app.main:app --reload --port 8000
 ```
 
 Backend อ่าน `.env` จาก root โดยอัตโนมัติ (ดู `backend/app/core/config.py`)
+
+### Worker + Beat อัตโนมัติ (พร้อมเพดานโควตา AI)
+
+ปกติต้องเปิด Celery worker เองทุกครั้งหลังรีสตาร์ท — โปรเจกต์นี้มี supervisor ตัวเล็ก ๆ ที่:
+
+1. เปิด `celery worker` + `celery beat` ให้เมื่อ Windows logon (ผ่าน shortcut ใน Startup folder)
+2. นับจำนวนคำขอ AI ที่ใช้ไปในแต่ละวัน (รีเซ็ตเที่ยงคืนเวลาไทย)
+3. เมื่อใช้ถึงเพดานที่ตั้งไว้ → **หยุด worker ทันที** ไม่ให้กินโควตาจริงของ Gemini จนหมด
+4. เอกสารที่ค้างอยู่จะถูกตั้งกลับเป็น `queued` และ **ส่งเข้าคิวใหม่เองในวันถัดไป**
+5. ถ้า Docker Desktop ยังไม่ขึ้นตอนบูต จะรอ PostgreSQL/Redis ให้พร้อมก่อน (และลองเปิด Docker Desktop ให้)
+
+```powershell
+# ติดตั้งครั้งเดียว: สร้าง shortcut ใน Startup + เริ่ม supervisor ทันที
+powershell -ExecutionPolicy Bypass -File backend\scripts\install_autostart.ps1
+
+# ดูว่า supervisor/worker ทำงานอยู่ไหม + ดูโควตา
+Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match "worker_supervisor|celery" }
+Invoke-RestMethod http://localhost:8000/api/v1/health/ai-quota
+
+# หยุด/ถอนออก
+powershell -ExecutionPolicy Bypass -File backend\scripts\install_autostart.ps1 -Remove
+```
+
+Log อยู่ที่ `backend/logs/supervisor.log`, `worker.log`, `beat.log`
+
+| ตัวแปร | ค่าเริ่มต้น | ความหมาย |
+|---|---|---|
+| `AI_DAILY_GENERATION_LIMIT` | `15` | เพดานคำขอสรุป/ดึงงาน/แชทต่อวัน (ทั้งระบบ) |
+| `AI_DAILY_EMBEDDING_LIMIT` | `200` | เพดานข้อความที่ฝังเวกเตอร์ต่อวัน (chunk + คำถาม) |
+
+> เพดานนี้เป็น “เบรกของเราเอง” ไม่ใช่โควตาของ Google — ถ้า Gemini ตอบ `429` จริง ระบบก็ trip (หยุด) ให้ทันทีเช่นกัน
+> ระหว่างหยุด หน้าเว็บจะอัปโหลดไฟล์ใหม่ไม่ได้ (`503 AI_QUOTA_EXHAUSTED`) และหน้า System health จะบอกเวลากลับมาทำงาน
 
 ---
 
@@ -338,6 +380,8 @@ Backend อ่าน `.env` จาก root โดยอัตโนมัติ 
 | `RAG_HISTORY_MESSAGES` | `6` | จำนวนข้อความล่าสุดที่ใช้ทั้ง retrieval และ prompt |
 | `CHAT_MAX_MESSAGE_CHARS` | `2000` | ความยาวคำถามสูงสุด |
 | `NOTIFICATION_DAILY_HOUR_BANGKOK` | `8` | เวลารัน Celery Beat (ชั่วโมงไทย) |
+| `AI_DAILY_GENERATION_LIMIT` | `15` | เพดานคำขอ generation ต่อวัน (ทั้งระบบ) |
+| `AI_DAILY_EMBEDDING_LIMIT` | `200` | เพดานข้อความ embedding ต่อวัน (ทั้งระบบ) |
 | `MAX_JOB_ATTEMPTS` | `3` | จำนวนครั้งสูงสุดก่อน mark `failed` |
 | `PROCESSING_TIMEOUT_MINUTES` | `15` | ใช้ตรวจ stale processing |
 | `QUEUE_TIMEOUT_MINUTES` | `30` | ใช้ตรวจ stale queued |
@@ -354,6 +398,7 @@ Backend อ่าน `.env` จาก root โดยอัตโนมัติ 
 |---|---|---|
 | GET | `/api/v1/health` | Liveness — ตอบ 200 ทันทีถ้า process ทำงาน |
 | GET | `/api/v1/health/ready` | Readiness — ตรวจ PostgreSQL, Redis, S3 storage |
+| GET | `/api/v1/health/ai-quota` | โควตา AI วันนี้ (used/limit/remaining) + สถานะหยุด + เวลากลับมาทำงาน |
 
 ### Authentication
 
@@ -729,6 +774,7 @@ cd backend
 | 6 | Testing, CI/CD, deployment, portfolio docs | ✅ (เหลือ production deploy + Demo URL) |
 | 7 | v1.1 RAG Chat with PDF (pgvector) | ✅ |
 | 8 | v1.2 Automation Notifications (Celery Beat) | ✅ |
+| 9 | Worker autostart + AI quota guard (หยุดเองเมื่อโควตาใกล้หมด) | ✅ |
 
 ---
 
@@ -746,6 +792,8 @@ cd backend
 - Notification เป็น in-app เท่านั้น (ไม่มี email/SMS), รันวันละครั้ง และอัปเดตด้วย polling
 - ถ้า job ไม่ได้รันในวันนั้น รอบที่ข้ามไปจะไม่ถูกย้อนหลัง (job จะสร้างเฉพาะรอบของวันปัจจุบัน)
 - Demo สาธารณะมี quota จำกัดเพื่อคุมค่าใช้จ่าย
+- เพดาน AI รายวันเป็นแบบ **ทั้งระบบ** (ใช้ API key เดียว) ไม่แยกตามผู้ใช้
+- ขณะหยุดตามโควตา ผู้ใช้ยังอ่านเอกสาร/งาน/แชทเก่าได้ แต่สร้างใหม่ (อัปโหลด, ถามแชท, reprocess) ไม่ได้จนถึงเที่ยงคืนเวลาไทย
 
 ---
 

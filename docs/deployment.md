@@ -101,6 +101,11 @@ celery -A app.workers.celery_app.celery_app worker --loglevel=INFO --concurrency
 
 - ใส่ env ชุดเดียวกับ API (ต้องมี `DATABASE_URL`, `REDIS_URL`, `S3_*`, `GEMINI_*`)
 - ไม่ต้อง expose port และไม่ต้อง health check HTTP
+- Worker จะ **หยุดรับงานชั่วคราวเอง** เมื่อโควตา AI รายวันหมด (`AI_QUOTA_EXHAUSTED`):
+  งานจะถูกปล่อยกลับเป็น `queued` ไม่นับเป็น attempt และประมวลผลต่อในรอบถัดไป
+  — บน production ไม่ต้องมี supervisor; platform จะ restart worker ให้เอง
+  (งานที่ค้างจะถูกหยิบเมื่อ worker กลับมา หรือเมื่อผู้ใช้กด reprocess)
+- `GET /api/v1/health/ai-quota` ใช้ดูโควตาทั้งระบบได้ (ไม่ต้อง auth)
 
 ### 3.3 Celery Beat (v1.2)
 
@@ -173,6 +178,10 @@ EMBEDDING_DIMENSION=1536
 
 # Notifications
 NOTIFICATION_DAILY_HOUR_BANGKOK=8
+
+# AI quota guard (shared by API + worker; paused until Bangkok midnight)
+AI_DAILY_GENERATION_LIMIT=15
+AI_DAILY_EMBEDDING_LIMIT=200
 
 # Storage
 S3_ENDPOINT_URL=https://<account_id>.r2.cloudflarestorage.com
@@ -251,6 +260,9 @@ curl -sS -c cookies.txt -X POST https://<api-domain>/api/v1/auth/login \
 | Queue ยาว | เพิ่ม worker concurrency (ระวัง rate limit Gemini) |
 | AI 503 | retry policy จัดการเอง; ถ้าเกิน max → `failed` พร้อม error code |
 | AI 404 model | เปลี่ยน `GEMINI_MODEL` แล้ว redeploy worker |
+| AI quota (ของเรา) | ดู `GET /api/v1/health/ai-quota`; ถ้า `paused=true` ระบบจะกลับมาเองหลังเที่ยงคืนไทย (log: `quota_paused`) |
+| AI 429 จาก provider | ระบบ trip ให้ทันที (`reason=provider_429`); ตรวจ billing/plan ก่อนเพิ่มเพดาน |
+| Redis ล่ม | quota guard จะ fail-open (ยอมให้ยิง AI ต่อ) เพื่อไม่ให้ทั้งระบบล่ม — ยังมี 429 จาก provider เป็นด่านสุดท้าย |
 | DB backup | เปิด automatic backup ของ Neon/Render |
 | Cost | ตั้ง alert ที่ Gemini + R2; จำกัด quota รายวันผ่าน env |
 

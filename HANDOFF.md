@@ -64,28 +64,36 @@
 
 ## 2. Current Runtime State (ณ เวลาที่เขียน)
 
-Docker containers กำลังทำงาน:
+Docker containers (infrastructure only):
 
 | Service | Container | Status | Port |
 |---|---|---|---|
-| API | `documind-api` | healthy | 8000 |
 | PostgreSQL | `documind-postgres` | healthy | 5432 |
 | Redis | `documind-redis` | healthy | 6379 |
 | S3Mock | `documind-s3mock` | healthy | 9090 |
-| Celery Worker | `documind-worker` | stopped (เพื่อคงเอกสาร demo สถานะ `queued`) | — |
+
+รันบนเครื่อง (host):
+
+| Process | ดูแลโดย | หมายเหตุ |
+|---|---|---|
+| API (uvicorn) | เปิดเอง / สคริปต์ dev | port 8000 |
+| Celery worker + beat | `backend/scripts/worker_supervisor.py` (Startup shortcut) | log ที่ `backend/logs/` |
+| Vite dev server | `npm run dev` | port 5173 |
+
+- supervisor เปิดเองทุกครั้งที่ logon และ **หยุด worker เองเมื่อโควตา AI หมด** แล้วกลับมาในวันถัดไป
+- ระหว่างหยุด: อัปโหลด/แชท/reprocess จะได้ `503 AI_QUOTA_EXHAUSTED`; ดูสถานะที่ `GET /api/v1/health/ai-quota`
 
 URLs:
 - API: http://localhost:8000
 - Swagger UI: http://localhost:8000/docs
 - Readiness: http://localhost:8000/api/v1/health/ready
-- Frontend: http://localhost:5173 (รันใน background)
+- AI quota: http://localhost:8000/api/v1/health/ai-quota
+- Frontend: http://localhost:5173
 
 **Demo account (seed ใน dev DB):** `demo@documind.dev` / `DemoPass123!`
-- 3 เอกสาร: `completed` + summary/tasks, `failed NO_TEXT_LAYER`, `queued`
-- 6 tasks (2 draft, 3 active, 1 done)
 
-> Worker หยุดอยู่โดยตั้งใจ: `docker compose stop worker`
-> เปิดกลับด้วย `docker compose start worker` เมื่อต้องการประมวลผลเอกสารใหม่
+> `docker compose up` แบบเต็มจะรัน api/worker/beat ใน container ด้วย — ใช้อย่างใดอย่างหนึ่งกับ supervisor
+> (ถ้าเปิดทั้งคู่ งานไม่ถูกประมวลผลซ้ำเพราะ `claim_document` เป็น atomic)
 
 ---
 
@@ -146,23 +154,38 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 ### 4.4 เปิด infrastructure + API + Worker
 
+ทางที่ใช้จริงบนเครื่องนี้ (API/worker รันจาก venv):
+
 ```powershell
 cd C:\Project1
-docker compose up -d --build
+docker compose up -d postgres redis s3mock
 docker compose ps
+
+# API
+cd backend
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+# worker + beat (เปิดเองทุก logon; ติดตั้งครั้งเดียว)
+.\scripts\install_autostart.ps1
 ```
+
+ทางเลือกแบบ container ทั้งชุด: `docker compose up -d --build` (แล้วข้าม supervisor)
 
 ### 4.5 รัน migration
 
 ```powershell
-docker compose exec api alembic upgrade head
+cd C:\Project1\backend
+.\.venv\Scripts\python.exe -m alembic upgrade head
 ```
+
+(ถ้าใช้ API container: `docker compose exec api alembic upgrade head`)
 
 ตรวจสอบ:
 
 ```powershell
-docker compose exec api alembic current
-# ต้องได้ 0004_tasks (head)
+cd C:\Project1\backend
+.\.venv\Scripts\python.exe -m alembic current
+# ต้องได้ 0006_notifications (head)
 ```
 
 ### 4.6 ตรวจ readiness
@@ -1019,6 +1042,8 @@ Template: `C:\Project1\.env.example`
 | `RAG_HISTORY_MESSAGES` | `6` | ข้อความล่าสุดที่ใช้ |
 | `CHAT_MAX_MESSAGE_CHARS` | `2000` | ความยาวคำถามสูงสุด |
 | `NOTIFICATION_DAILY_HOUR_BANGKOK` | `8` | เวลา (ชั่วโมงไทย) ที่ Celery Beat รัน job เตือน |
+| `AI_DAILY_GENERATION_LIMIT` | `15` | เพดาน generation (summary/tasks/chat) ต่อวัน ทั้งระบบ |
+| `AI_DAILY_EMBEDDING_LIMIT` | `200` | เพดานข้อความ embedding ต่อวัน ทั้งระบบ |
 
 ภายใน Docker Compose จะ override:
 - `DATABASE_URL` → host `postgres`
@@ -1245,6 +1270,11 @@ Dockerfile ยัง copy `app`, `alembic`, `alembic.ini` เข้า image ส
 | Gemini `503 UNAVAILABLE` | เป็น transient — retry policy จัดการเอง หรือรอแล้ว reprocess |
 | ไม่มี notification ถูกสร้าง | ตรวจว่า `beat` + `worker` รันอยู่, task เป็น `pending`/`in_progress` และ `due_date` ตรงรอบ 3/1/0 วัน (เวลาไทย) |
 | อยากสร้าง notification ย้อนหลัง | รัน `python scripts/run_notifications.py` (สร้างเฉพาะรอบของวันปัจจุบัน) |
+| หลังรีสตาร์ทแล้วเอกสารไม่ถูกประมวลผล | ตรวจว่า supervisor รันอยู่ (`Get-CimInstance Win32_Process \| Where-Object { $_.CommandLine -match "worker_supervisor" }`); ถ้าไม่มี รัน `install_autostart.ps1` อีกครั้ง |
+| อัปโหลด/แชทได้ `503 AI_QUOTA_EXHAUSTED` | โควตารายวันหมด (ของเราหรือ provider 429) — ระบบหยุดเองและกลับมาหลังเที่ยงคืนไทย; ดู `GET /api/v1/health/ai-quota` |
+| อยากให้ worker ทำงานต่อทันทีโดยไม่รอเที่ยงคืน | ตั้งเพดานสูงขึ้นใน `.env` **ก่อน** supervisor อ่านค่า แล้วรัน `install_autostart.ps1 -Remove` + เปิดใหม่ (หรือรอ) — ห้ามแก้ระหว่าง pause เพราะ state อยู่ใน Redis |
+| Docker Desktop ไม่เปิดตอน logon | supervisor จะลองเปิดให้เมื่อ Redis/DB ไม่พร้อม; ถ้ายังไม่ขึ้น เปิด Settings → General → "Start Docker Desktop when you sign in" |
+| supervisor เปิดซ้ำ / worker ซ้ำ | `install_autostart.ps1` เช็ค process ก่อนเริ่ม; ถ้าค้างให้รันด้วย `-Remove` แล้วติดตั้งใหม่ |
 
 ---
 
@@ -1405,6 +1435,13 @@ cd ..
 
 # health
 Invoke-RestMethod http://localhost:8000/api/v1/health/ready
+Invoke-RestMethod http://localhost:8000/api/v1/health/ai-quota
+
+# worker + beat (host, เปิดเองตอน logon)
+powershell -ExecutionPolicy Bypass -File backend\scripts\install_autostart.ps1
+powershell -ExecutionPolicy Bypass -File backend\scripts\install_autostart.ps1 -Remove
+Get-Content backend\logs\supervisor.log -Tail 20
+Get-Content backend\logs\worker.log -Tail 20
 
 # logs
 docker compose logs -f api
@@ -1522,7 +1559,44 @@ Remote: ไม่มี (local repo)
 - Live: รัน `scripts/run_notifications.py` สองครั้ง → `created=2` แล้ว `created=0 skipped=2`;
   UI แสดง 2 รายการ, badge, mark read/all ทำงาน
 
-### 19.5 คำสั่งที่เกี่ยวข้อง
+### 19.5 Phase 9 — Worker Autostart + AI Quota Guard (เสร็จ 2026-12-11)
+
+ปัญหา: worker เป็น process ชั่วคราว ปิดเครื่องแล้วหาย และ Gemini free tier มีเพดานต่อวัน
+ถ้าปล่อยให้ยิงต่อจะเจอ 429 และงาน fail ค้าง
+
+สิ่งที่ทำ:
+
+- `app/services/quota_service.py` — budget รายวันใน Redis แยก `generation` / `embedding`
+  - key ต่อวันตามเวลาไทย, TTL ถึงเที่ยงคืน, `consume()` นับก่อนยิงทุกครั้ง
+  - ชนเพดาน → set pause key + marker แล้ว raise `AppError("AI_QUOTA_EXHAUSTED", 503)`
+  - provider ตอบ 429 → `trip("provider_429")` ทันที (กัน quota จริงหมด)
+  - Redis ล่ม → fail-open (ระบบไม่ล่มทั้งระบบ)
+- นับใน `gemini_service.request_structured` (1 ครั้ง/คำขอ) และ
+  `embedding_service._embed_batch` (นับตามจำนวนข้อความ)
+- `workers/tasks.py`: ถ้าเจอ quota กลางทาง → `release_for_quota` (กลับเป็น `queued`,
+  `attempt_count=0`, ไม่ถือเป็น retry) แล้วจบงาน; ถ้า paused ตั้งแต่ต้น → ไม่ claim เอกสาร
+- `document_service.apply_stale_transitions`: ระหว่าง pause ไม่ตัดสิน `QUEUE_TIMEOUT`
+  (ใช้ `updated_at` เป็นฐานเวลา)
+- `POST /documents` ตอบ `503 AI_QUOTA_EXHAUSTED` เมื่อ paused (ไม่รับไฟล์ที่ประมวลผลไม่ได้)
+- `GET /api/v1/health/ai-quota` + หน้า System health แสดงแถบโควตา/เวลากลับมาทำงาน
+- `scripts/worker_supervisor.py` — poll ทุก 20 วิ
+  - paused → หยุด worker, คืนเอกสาร `processing` ที่ค้างเป็น `queued`
+  - วันใหม่ (marker ของเมื่อวาน) → ตั้ง `updated_at` ใหม่ + `send_task` เข้าคิว + `clear_pause`
+  - infra ยังไม่พร้อม (บูตเครื่อง) → รอ + ลองเปิด Docker Desktop (ทุก 5 นาที)
+  - beat ไม่เรียก AI จึงรันต่อได้แม้ worker หยุด
+- `scripts/install_autostart.ps1` — สร้าง shortcut ใน Startup folder (ไม่ต้องสิทธิ์ admin)
+  เพราะ `schtasks /Create` ถูกปฏิเสธในเครื่องนี้; มี `-Remove`
+- Tests 9 ตัว (`tests/test_quota.py`): counter, limit→pause, เปลี่ยนวัน, endpoint,
+  upload ถูกบล็อก, worker ข้ามงาน, quota กลางทาง, queue timeout เลื่อน, chat ถูกบล็อก
+  → รวม 84 passed / coverage 92.5%
+
+Live verification:
+- ติดตั้ง shortcut → supervisor + worker + beat ขึ้น (`worker@documind ready`)
+- `quota_service.trip("manual_test")` → ภายใน 20 วิ supervisor หยุด worker, beat ยังอยู่
+- `clear_pause()` → รอบถัดไป worker กลับมา ready เอง
+- หมายเหตุ: ใช้ `pythonw.exe` จึงไม่มี console; ดู log อย่างเดียว
+
+### 19.6 คำสั่งที่เกี่ยวข้อง
 
 ```powershell
 # tests + coverage
