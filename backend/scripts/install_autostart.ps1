@@ -35,6 +35,11 @@ function Get-SupervisorProcesses {
         Where-Object { $_.CommandLine -like "*worker_supervisor.py*" }
 }
 
+function Get-CeleryProcesses {
+    Get-CimInstance Win32_Process |
+        Where-Object { $_.CommandLine -like "*app.workers.celery_app.celery_app*" }
+}
+
 if (-not (Test-Path $pythonw)) {
     throw "pythonw.exe not found at $pythonw - create the venv first (python -m venv .venv)"
 }
@@ -51,7 +56,8 @@ if ($Remove) {
     }
 
     Get-SupervisorProcesses | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-    Write-Host "Supervisor stopped (worker and beat exit with it)." -ForegroundColor Yellow
+    Get-CeleryProcesses | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+    Write-Host "Supervisor stopped (worker and beat are stopped too)." -ForegroundColor Yellow
     exit 0
 }
 
@@ -67,6 +73,11 @@ $shortcut.Save()
 if (Get-SupervisorProcesses) {
     Write-Host "Supervisor is already running - not starting a second copy." -ForegroundColor Yellow
 } else {
+    $stale = Get-CeleryProcesses
+    if ($stale) {
+        $stale | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        Write-Host "Stopped stale worker/beat from a previous run." -ForegroundColor Yellow
+    }
     Start-Process -FilePath $pythonw -ArgumentList "`"$supervisor`"" -WorkingDirectory $backend -WindowStyle Hidden
     Start-Sleep -Seconds 3
 }
