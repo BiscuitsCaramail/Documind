@@ -1,6 +1,6 @@
 import { translateErrorCode } from "../lib/errors";
 import type { AuthSession } from "../types/auth";
-import type { ReadinessResponse } from "../types/api";
+import type { AiQuotaResponse, ReadinessResponse } from "../types/api";
 
 export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000/api/v1"
@@ -280,4 +280,9 @@ export async function fetchReadiness(): Promise<ReadinessResponse> {
     response.status,
     body?.error?.code,
   );
+}
+
+/** Daily AI budget shared by chat and document processing. */
+export async function fetchAiQuota(): Promise<AiQuotaResponse> {
+  return apiRequest<AiQuotaResponse>("/health/ai-quota", { auth: false });
 }

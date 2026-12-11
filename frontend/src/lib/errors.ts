@@ -29,6 +29,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   CHAT_SESSION_NOT_FOUND: "ไม่พบแชทนี้",
   CHAT_AI_UNAVAILABLE: "AI ไม่พร้อมใช้งานชั่วคราว กรุณาลองใหม่ภายหลัง",
   NOTIFICATION_NOT_FOUND: "ไม่พบการแจ้งเตือนนี้",
+  AI_QUOTA_EXHAUSTED:
+    "โควตา AI ของวันนี้ใกล้หมด ระบบหยุดประมวลผลชั่วคราวและจะกลับมาทำงานเองหลังเที่ยงคืน",
 };
 
 export function translateErrorCode(code?: string | null, fallback?: string): string {

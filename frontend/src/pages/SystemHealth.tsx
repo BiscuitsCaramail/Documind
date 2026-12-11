@@ -11,9 +11,10 @@ import {
 import { PageHeader } from "../components/PageHeader";
 import { ServiceCard } from "../components/ServiceCard";
 import { StatusPill } from "../components/StatusPill";
+import { useAiQuota } from "../hooks/useAiQuota";
 import { useHealth } from "../hooks/useHealth";
 import { API_BASE_URL, API_DOCS_URL } from "../services/api";
-import { formatTime } from "../lib/format";
+import { formatDateTime, formatTime } from "../lib/format";
 
 const dependencyCards = [
   {
@@ -41,6 +42,7 @@ const dependencyCards = [
 
 export function SystemHealth() {
   const { data, isError, isLoading, isFetching, refetch } = useHealth();
+  const quota = useAiQuota();
 
   const services = data?.services;
   const online = Boolean(data);
@@ -179,6 +181,87 @@ export function SystemHealth() {
           })}
         </div>
       </section>
+
+      <section className="animate-rise-slow mt-8">
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted">
+              AI quota
+            </p>
+            <h2 className="mt-1 text-lg font-semibold tracking-tight">โควตา AI วันนี้</h2>
+          </div>
+          <p className="hidden text-[11px] text-muted sm:block">
+            รีเซ็ตอัตโนมัติเที่ยงคืนเวลาไทย
+          </p>
+        </div>
+
+        <div className="mt-4 rounded-2xl border border-line bg-white p-5">
+          {quota.data ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <StatusPill
+                  tone={quota.data.paused ? "error" : "ok"}
+                  label={quota.data.paused ? "หยุดชั่วคราว" : "พร้อมใช้งาน"}
+                  pulse={!quota.data.paused}
+                />
+                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
+                  {quota.data.date}
+                </span>
+                <span className="font-mono text-[10px] text-muted">
+                  กลับมาทำงาน {formatDateTime(quota.data.resume_at)}
+                </span>
+              </div>
+
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <QuotaBar
+                  label="สรุป / แชท / ดึงงาน (generation)"
+                  used={quota.data.generation.used}
+                  limit={quota.data.generation.limit}
+                />
+                <QuotaBar
+                  label="ทำดัชนีค้นหา (embedding)"
+                  used={quota.data.embedding.used}
+                  limit={quota.data.embedding.limit}
+                />
+              </div>
+
+              <p className="mt-4 text-[11px] leading-5 text-muted">
+                {quota.data.paused
+                  ? "ใช้โควตาครบเพดานที่ตั้งไว้ ระบบหยุด worker อัตโนมัติเพื่อไม่ให้เกินโควตาจริงของ Gemini — ไฟล์ที่รออยู่จะถูกส่งเข้าคิวใหม่ให้เองหลังเที่ยงคืน"
+                  : "เมื่อใช้ถึงเพดาน ระบบจะหยุดประมวลผลและหยุดรับไฟล์ใหม่ชั่วคราว แล้วกลับมาทำงานเองในวันถัดไป"}
+              </p>
+            </>
+          ) : quota.isError ? (
+            <p className="text-[12px] text-muted">ยังอ่านสถานะโควตาไม่ได้</p>
+          ) : (
+            <div className="h-20 animate-pulse rounded-xl bg-paper-deep/60" />
+          )}
+        </div>
+      </section>
     </main>
+  );
+}
+
+function QuotaBar({ label, used, limit }: { label: string; used: number; limit: number }) {
+  const percent = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 100;
+  const tone =
+    percent >= 100 ? "bg-danger" : percent >= 80 ? "bg-amber-400" : "bg-moss";
+
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-[11px] text-muted">{label}</p>
+        <p className="font-mono text-[11px] text-ink">
+          {used}
+          <span className="text-muted"> / {limit}</span>
+        </p>
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper-deep">
+        <div
+          className={`h-full rounded-full transition-all ${tone}`}
+          style={{ width: `${percent}%` }}
+        />
+      </div>
+    </div>
   );
 }
