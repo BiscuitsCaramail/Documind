@@ -55,8 +55,8 @@ if ($Remove) {
         Write-Host "No startup shortcut to remove." -ForegroundColor Yellow
     }
 
-    Get-SupervisorProcesses | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-    Get-CeleryProcesses | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+    Get-SupervisorProcesses | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Get-CeleryProcesses | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Write-Host "Supervisor stopped (worker and beat are stopped too)." -ForegroundColor Yellow
     exit 0
 }

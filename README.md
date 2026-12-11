@@ -224,7 +224,8 @@ Worker เป็นผู้ดาวน์โหลดไฟล์จาก S3,
 
 ## Daily Use (หลังรีสตาร์ทเครื่อง)
 
-หลังล็อกอิน Windows ให้รอประมาณ 1–2 นาที — supervisor จะเปิด Docker Desktop, worker และ beat ให้เอง
+หลังล็อกอิน Windows ให้รอประมาณ 1–2 นาที — supervisor จะเปิด Docker Desktop, containers (postgres/redis/s3mock),
+worker และ beat ให้เอง (ถ้า container ถูกสั่ง stop ไว้ ก็เปิดกลับให้)
 จากนั้นเปิด API + หน้าเว็บด้วยคำสั่งเดียว:
 
 ```powershell

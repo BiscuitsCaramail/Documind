@@ -81,6 +81,7 @@ Docker containers (infrastructure only):
 | Vite dev server | `npm run dev` | port 5173 |
 
 - supervisor เปิดเองทุกครั้งที่ logon และ **หยุด worker เองเมื่อโควตา AI หมด** แล้วกลับมาในวันถัดไป
+- ตอนบูต supervisor จะเปิด Docker Desktop + containers (postgres/redis/s3mock) ให้ถ้ายังไม่ขึ้น
 - เปิด/ปิดประจำวันด้วย `scripts\dev.ps1 start | stop | stop-all | status` (ดู README หัวข้อ Daily Use)
 - ระหว่างหยุด: อัปโหลด/แชท/reprocess จะได้ `503 AI_QUOTA_EXHAUSTED`; ดูสถานะที่ `GET /api/v1/health/ai-quota`
 

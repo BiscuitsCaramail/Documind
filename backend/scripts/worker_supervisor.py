@@ -40,9 +40,11 @@ from app.workers.celery_app import celery_app  # noqa: E402
 from sqlalchemy import select, text  # noqa: E402
 
 LOG_DIR = BACKEND_DIR / "logs"
+ROOT_DIR = BACKEND_DIR.parent
 POLL_SECONDS = 20
 STOP_TIMEOUT_SECONDS = 20
 DOCKER_RETRY_SECONDS = 300
+COMPOSE_RETRY_SECONDS = 60
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 CELERY_APP = "app.workers.celery_app.celery_app"
 DOCKER_DESKTOP_CANDIDATES = [
@@ -146,6 +148,44 @@ def _docker_desktop_path() -> Path | None:
     return None
 
 
+def _docker_ready() -> bool:
+    try:
+        return (
+            subprocess.run(
+                ["docker", "info"],
+                capture_output=True,
+                timeout=20,
+                creationflags=CREATE_NO_WINDOW,
+            ).returncode
+            == 0
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _ensure_compose_services() -> None:
+    """Start the dev containers even after the user explicitly stopped them."""
+    try:
+        result = subprocess.run(
+            ["docker", "compose", "up", "-d", "postgres", "redis", "s3mock"],
+            cwd=str(ROOT_DIR),
+            capture_output=True,
+            text=True,
+            timeout=180,
+            creationflags=CREATE_NO_WINDOW,
+        )
+    except (OSError, subprocess.SubprocessError):
+        LOG.exception("docker compose up failed")
+        return
+    if result.returncode == 0:
+        LOG.info("infrastructure containers are up")
+    else:
+        LOG.warning(
+            "docker compose up failed: %s",
+            (result.stderr or result.stdout).strip()[:300],
+        )
+
+
 def _release_stuck_documents() -> int:
     """Put documents interrupted by a forced stop back into the queue."""
     with SessionLocal() as db:
@@ -208,6 +248,7 @@ def main() -> int:
     try:
         waiting_logged = False
         last_docker_attempt = 0.0
+        last_compose_attempt = 0.0
         while True:
             # At logon Docker Desktop may still be starting, so wait for
             # Postgres/Redis instead of letting the worker crash-loop.
@@ -216,7 +257,8 @@ def main() -> int:
                     LOG.warning("Postgres/Redis are not ready yet - waiting")
                     waiting_logged = True
                 now = time.monotonic()
-                if now - last_docker_attempt >= DOCKER_RETRY_SECONDS:
+                docker_up = _docker_ready()
+                if not docker_up and now - last_docker_attempt >= DOCKER_RETRY_SECONDS:
                     last_docker_attempt = now
                     docker = _docker_desktop_path()
                     if docker is not None:
@@ -224,6 +266,9 @@ def main() -> int:
                         subprocess.Popen([str(docker)], creationflags=CREATE_NO_WINDOW)
                     else:  # pragma: no cover - path depends on the machine
                         LOG.warning("Docker Desktop not found; start Postgres/Redis manually")
+                if docker_up and now - last_compose_attempt >= COMPOSE_RETRY_SECONDS:
+                    last_compose_attempt = now
+                    _ensure_compose_services()
                 time.sleep(POLL_SECONDS)
                 continue
 
