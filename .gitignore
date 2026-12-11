@@ -39,5 +39,9 @@ uploads/
 tmp/
 minio_data/
 
+# Local one-click helpers (recreate from README if needed)
+start_documind.cmd
+stop_documind.cmd
+
 # Test artifacts
 backend/tests/fixtures/output/

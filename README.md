@@ -7,8 +7,126 @@
 
 **Intelligent Document & Task Automation Platform** — อ่าน สรุป และเปลี่ยนเอกสาร PDF ให้เป็นงานที่ต้องทำ
 
-> สถานะปัจจุบัน: **Phase 6 — Testing, CI, Deployment & Portfolio**
-> ขอบเขตหลัก: Full Stack Portfolio + AI Automation (v1.0)
+> สถานะ: **Phase 1–9 เสร็จครบ (v1.2)** — เหลือเฉพาะ production deploy ที่รอเลือก platform และ credentials
+> Stack หลัก: React + TypeScript · FastAPI · PostgreSQL + pgvector · Redis + Celery · Gemini
+
+**ทำอะไรได้บ้าง**
+
+- สรุปเอกสารและดึงประเด็นสำคัญ พร้อมอ้างอิงเลขหน้า
+- เปลี่ยน Action Items ในเอกสารเป็น Task Draft ให้ตรวจก่อนยืนยัน
+- ถาม-ตอบกับเอกสาร (RAG) พร้อม citation ที่กระโดดไปหน้า PDF ได้
+- จัดการงานและแจ้งเตือนกำหนดส่ง (3 วัน / 1 วัน / วันครบกำหนด)
+- คุมโควตา AI รายวันไม่ให้ใช้เกิน พร้อมหยุดและกลับมาทำงานเองวันถัดไป
+
+**สารบัญ:** [เริ่มใช้งานเร็ว](#เริ่มใช้งานเร็ว) · [ใช้ประจำวัน](#ใช้ประจำวัน) · [โควตา AI](#โควตา-ai-กันใช้เกินโควตา) · [ภาพรวม](#overview) · [สถานะการพัฒนา](#สถานะการพัฒนา) · [Tech Stack](#tech-stack) · [API](#api-phase-1-8) · [Environment Variables](#environment-variables)
+
+---
+
+## เริ่มใช้งานเร็ว
+
+### สิ่งที่ต้องมี
+
+| เครื่องมือ | เวอร์ชันที่ทดสอบ |
+|---|---|
+| Windows 10/11 + PowerShell 5.1 | — |
+| Docker Desktop (เปิดอยู่) | — |
+| Python | 3.12 |
+| Node.js | 20+ (ทดสอบด้วย 24) |
+| Git | — |
+
+### ครั้งแรก (ติดตั้งครั้งเดียว)
+
+```powershell
+# 1) คัดลอกค่าตั้งต้น แล้วใส่ GEMINI_API_KEY ใน .env
+Copy-Item .env.example .env
+notepad .env
+
+# 2) dependencies ของ backend
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+cd ..
+
+# 3) dependencies ของ frontend
+cd frontend
+npm install
+cd ..
+```
+
+### เปิดใช้งาน
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 start
+```
+
+คำสั่งเดียวนี้จัดการให้ทั้งหมด: เปิด Docker Desktop ถ้ายังไม่ขึ้น → เปิด PostgreSQL / Redis / S3Mock →
+อัปเดต migration → เปิด API (8000) หน้าเว็บ (5173) และ worker/beat ให้เบื้องหลัง
+
+จากนั้นเปิด **http://localhost:5173**
+บัญชี demo: `demo@documind.dev` / `DemoPass123!`
+
+> ครั้งแรกอาจใช้เวลา 2–3 นาที (build/tิดตั้ง dependency) ครั้งถัดไปประมาณ 1 นาที
+
+---
+
+## ใช้ประจำวัน
+
+| ต้องการ | คำสั่ง |
+|---|---|
+| เปิดทุกอย่าง | `powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 start` |
+| ปิดแค่หน้าเว็บ (worker ประมวลผลต่อ) | `powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 stop` |
+| ปิดทุกอย่างให้เครื่องว่าง | `powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 stop-all` |
+| ดูสถานะ + โควตา AI | `powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 status` |
+
+**ตัวช่วยคลิกเดียว (ไม่ได้เก็บใน git)**
+
+ถ้าชอบดับเบิลคลิก ให้สร้างไฟล์ 2 ไฟล์นี้ไว้ที่ root ของโปรเจกต์:
+
+`start_documind.cmd`
+
+```bat
+@echo off
+cd /d "%~dp0"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\dev.ps1" start
+echo.
+pause
+```
+
+`stop_documind.cmd`
+
+```bat
+@echo off
+cd /d "%~dp0"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\dev.ps1" stop-all
+echo.
+pause
+```
+
+**ไม่มีอะไรเปิดเองตอนล็อกอิน Windows** (ค่าเริ่มต้น ตั้งใจให้เครื่องเบา)
+ถ้าอยากให้ worker/beat เปิดเองทุกครั้งที่ล็อกอิน:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File backend\scripts\install_autostart.ps1          # เปิด
+powershell -ExecutionPolicy Bypass -File backend\scripts\install_autostart.ps1 -Remove  # ปิด
+```
+
+Log ทั้งหมดอยู่ที่ `backend\logs\` (`api.log`, `frontend.log`, `supervisor.log`, `worker.log`)
+
+---
+
+## โควตา AI (กันใช้เกินโควตา)
+
+| ตัวแปร | ค่าเริ่มต้น | ความหมาย |
+|---|---|---|
+| `AI_DAILY_GENERATION_LIMIT` | `15` | จำนวนครั้งที่เรียก Gemini เพื่อสรุป/ดึงงาน/แชท ต่อวัน (ทั้งระบบ) |
+| `AI_DAILY_EMBEDDING_LIMIT` | `200` | จำนวนข้อความที่ฝังเวกเตอร์ต่อวัน (chunk + คำถาม) |
+
+- รีเซ็ตเที่ยงคืนเวลาไทย
+- ใช้ครบแล้ว worker หยุดเอง เอกสารที่ค้างถูกคืนเป็น `queued` และเริ่มใหม่ให้เองในวันถัดไป
+- ระหว่างหยุด: อัปโหลด / แชท / reprocess จะได้ `503 AI_QUOTA_EXHAUSTED` (หน้าเว็บขึ้นข้อความภาษาไทย)
+- ดูได้ที่หน้า **System health** หรือ `GET /api/v1/health/ai-quota`
+- ถ้า Gemini ตอบ `429` จริง ระบบหยุดให้ทันทีเช่นกัน
 
 ---
 
@@ -30,7 +148,9 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 
 ---
 
-## Current Status — Phase 8 (v1.2 Automation Notifications)
+## สถานะการพัฒนา
+
+ทุก Phase (1–9) ผ่านเกณฑ์แล้ว — ตารางนี้ใช้เป็นหลักฐานย้อนหลังว่าแต่ละส่วนทำอะไร
 
 | รายการ | สถานะ |
 |---|---|
@@ -222,84 +342,23 @@ Worker เป็นผู้ดาวน์โหลดไฟล์จาก S3,
 
 ---
 
-## Daily Use (หลังรีสตาร์ทเครื่อง)
+## ทางเลือก: รันทั้งชุดด้วย Docker Compose
 
-**ค่าเริ่มต้นของเครื่องนี้: ไม่มีอะไรเปิดเองตอนล็อกอิน** (ตั้งใจให้เบาเครื่อง — เหมาะกับเครื่องที่สเปกไม่แรง)
-เมื่ออยากใช้ ดับเบิลคลิกปุ่มเดียวแล้วรอประมาณ 1–2 นาที:
-
-```powershell
-# ทางที่ง่ายที่สุด: ดับเบิลคลิก start_documind.cmd ที่ root ของโปรเจกต์
-# หรือรันใน PowerShell:
-powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 start
-
-# ตรวจว่าอะไรทำงานอยู่ + โควตา AI
-powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 status
-```
-
-สคริปต์ `start` จะ: เปิด Docker Desktop ถ้ายังไม่ขึ้น (รอจนพร้อม) → เปิด postgres/redis/s3mock →
-อัปเดต migration → เปิด API (8000) + frontend (5173) + worker/beat ให้เบื้องหลัง (log อยู่ที่ `backend\logs\`)
-
-เปิดเว็บที่ **http://localhost:5173** (บัญชี demo: `demo@documind.dev` / `DemoPass123!`)
-
-**วิธีปิด**
+ถ้าไม่อยากใช้ `scripts\dev.ps1` (เช่น ต้องการรัน API ใน container):
 
 ```powershell
-# ปิดเฉพาะ API + หน้าเว็บ (worker ยังทำงานเบื้องหลัง)
-powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 stop
-
-# ปิดทุกอย่าง: API + หน้าเว็บ + worker/beat + containers (ข้อมูลยังอยู่)
-# ทางที่ง่ายที่สุด: ดับเบิลคลิก stop_documind.cmd
-powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 stop-all
-```
-
-> หลัง `stop-all` แล้วทุกอย่างหยุดจนกว่าจะสั่ง `start` อีกครั้ง (ไม่มีอะไรเด้งกลับมาเอง)
-> ถ้าอยากให้ worker ทำงานต่อหลังปิดเว็บ ให้ใช้ `stop` ไม่ใช่ `stop-all`
-
-**ทางเลือก: ให้เปิดเองทุกครั้งที่ล็อกอิน Windows**
-
-ถ้าเครื่องแรงพอ และอยากให้ worker/beat เปิดเองโดยไม่ต้องกด `start` ให้ติดตั้งครั้งเดียว:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File backend\scripts\install_autostart.ps1          # เปิดใช้
-powershell -ExecutionPolicy Bypass -File backend\scripts\install_autostart.ps1 -Remove  # ปิดใช้
-```
-
-> ในเครื่องนี้ตั้งเป็น **ปิด** ไว้ (ค่าเริ่มต้น) — ไม่มี shortcut ใน Startup folder
-> และ Docker Desktop ก็ไม่ได้ตั้งเป็น AutoStart เช่นกัน
-
----
-
-## Quick Start (Windows PowerShell)
-
-### 1. สิ่งที่ต้องมี
-
-- Git
-- Node.js 20+ (ทดสอบด้วย Node 24)
-- Python 3.12
-- Docker Desktop (เปิดอยู่)
-
-### 2. เตรียม environment
-
-```powershell
+# 1) ค่าตั้งต้น (ครั้งแรกครั้งเดียว)
 Copy-Item .env.example .env
-```
 
-`.env` อยู่ที่ root และถูกใช้ทั้งโดย Docker Compose และ Backend ที่รันบนเครื่อง
-ค่าเริ่มต้นใช้สำหรับ development เท่านั้น — ก่อน deploy ต้องเปลี่ยน `JWT_SECRET`, `APP_SECRET_KEY`, database password และ S3 credentials
-
-> **หมายเหตุเรื่อง MinIO:** MinIO ลบ public Docker images (`minio/minio`, `minio/mc`) ออกในปี 2026 จึงเปลี่ยน development storage เป็น **Adobe S3Mock** ซึ่งใช้ S3 API เดียวกัน โค้ด backend ไม่ผูกกับผู้ให้บริการ และ production ยังใช้ Cloudflare R2/S3 ตามแผน
-
-### 3. เปิด infrastructure + API + Worker
-
-```powershell
+# 2) เปิด infrastructure + API + worker + beat + migration
 docker compose up -d --build
-docker compose ps
-
-# สร้าง/อัปเดตตารางฐานข้อมูล (ทำครั้งแรก และทุกครั้งที่มี migration ใหม่)
 docker compose exec api alembic upgrade head
-```
 
-บริการที่เปิด:
+# 3) หน้าเว็บยังรันบนเครื่อง
+cd frontend
+npm install
+npm run dev
+```
 
 | Service | URL / Port |
 |---|---|
@@ -310,32 +369,21 @@ docker compose exec api alembic upgrade head
 | PostgreSQL | localhost:5432 |
 | Redis | localhost:6379 |
 | S3Mock (S3 API) | http://localhost:9090 |
-| S3Mock health | http://localhost:9090/favicon.ico |
 
-### 4. เปิด Frontend
-
-```powershell
-cd frontend
-npm install
-npm run dev
-```
-
-เปิด http://localhost:5173 — ระบบจะพาไปหน้า Login (ถ้ายังไม่เข้าสู่ระบบ)
-หรือ Dashboard (ถ้ามี refresh cookie อยู่แล้ว) ดูสถานะ backend ได้ที่หน้า System health
-
-### 5. หยุดระบบ
+**หยุดระบบ**
 
 ```powershell
-docker compose down          # หยุด containers, เก็บข้อมูล
-docker compose down -v       # หยุดและลบ volumes ทั้งหมด (ข้อมูลหาย)
-
-# หยุด worker/beat ที่ supervisor ดูแล
-powershell -ExecutionPolicy Bypass -File backend\scripts\install_autostart.ps1 -Remove
-# (ถ้าเคยติดตั้ง autostart ไว้) หรือปิดทั้งหมดด้วย scripts\dev.ps1 stop-all
+docker compose down      # หยุด containers, ข้อมูลยังอยู่
+docker compose down -v   # หยุดและลบ volumes ทั้งหมด (ข้อมูลหาย)
 ```
 
-> ถ้ารัน worker ใน Docker (`docker compose up`) ไม่ต้องเปิด supervisor บนเครื่องซ้ำ — ใช้อย่างใดอย่างหนึ่ง
-> (ถ้าเปิดทั้งคู่ งานจะไม่ถูกประมวลผลซ้ำ เพราะ `claim_document` เป็น atomic)
+> `.env` อยู่ที่ root และถูกใช้ทั้งโดย Docker Compose และ backend ที่รันบนเครื่อง
+> ค่าเริ่มต้นใช้สำหรับ development เท่านั้น — ก่อน deploy ต้องเปลี่ยน `JWT_SECRET`, `APP_SECRET_KEY`, database password และ S3 credentials
+>
+> **หมายเหตุ S3Mock แทน MinIO:** MinIO ลบ public images (`minio/minio`, `minio/mc`) ออกในปี 2026 จึงเปลี่ยน development storage เป็น **Adobe S3Mock** ซึ่งใช้ S3 API เดียวกัน โค้ด backend ไม่ผูกกับผู้ให้บริการ และ production ยังใช้ Cloudflare R2/S3 ตามแผน
+>
+> ถ้ารัน worker ใน Docker ไม่ต้องเปิด supervisor บนเครื่องซ้ำ (ถ้าเปิดทั้งคู่ งานจะไม่ถูกประมวลผลซ้ำ เพราะ `claim_document` เป็น atomic)
+
 
 ---
 
@@ -379,13 +427,7 @@ Invoke-RestMethod http://localhost:8000/api/v1/health/ai-quota
 
 Log อยู่ที่ `backend/logs/supervisor.log`, `worker.log`, `beat.log`
 
-| ตัวแปร | ค่าเริ่มต้น | ความหมาย |
-|---|---|---|
-| `AI_DAILY_GENERATION_LIMIT` | `15` | เพดานคำขอสรุป/ดึงงาน/แชทต่อวัน (ทั้งระบบ) |
-| `AI_DAILY_EMBEDDING_LIMIT` | `200` | เพดานข้อความที่ฝังเวกเตอร์ต่อวัน (chunk + คำถาม) |
-
-> เพดานนี้เป็น “เบรกของเราเอง” ไม่ใช่โควตาของ Google — ถ้า Gemini ตอบ `429` จริง ระบบก็ trip (หยุด) ให้ทันทีเช่นกัน
-> ระหว่างหยุด หน้าเว็บจะอัปโหลดไฟล์ใหม่ไม่ได้ (`503 AI_QUOTA_EXHAUSTED`) และหน้า System health จะบอกเวลากลับมาทำงาน
+> รายละเอียดเพดานโควตาและพฤติกรรมตอนหยุด ดูหัวข้อ [โควตา AI](#โควตา-ai-กันใช้เกินโควตา)
 
 ---
 
