@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.errors import AppError
 from app.models import Document, Task, User
-from app.services import storage_service
+from app.services import quota_service, storage_service
 
 logger = logging.getLogger(__name__)
 
@@ -249,7 +249,10 @@ def apply_stale_transitions(db: Session, document: Document) -> Document:
         document.error_message = "Processing took too long. Please try again."
     elif (
         document.status == "queued"
-        and document.created_at + timedelta(minutes=settings.QUEUE_TIMEOUT_MINUTES) <= now
+        # While the AI is paused the queue is expected to be idle, so waiting
+        # documents are not punished; they are re-queued when the day resets.
+        and not quota_service.is_paused()
+        and document.updated_at + timedelta(minutes=settings.QUEUE_TIMEOUT_MINUTES) <= now
     ):
         document.status = "failed"
         document.error_code = "QUEUE_TIMEOUT"

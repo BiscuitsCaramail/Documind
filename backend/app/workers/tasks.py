@@ -10,6 +10,7 @@ from app.services import (
     document_processing,
     gemini_service,
     pdf_service,
+    quota_service,
     rag_service,
     storage_service,
     task_extraction,
@@ -30,6 +31,14 @@ def process_document_task(self: Task, document_id: str) -> None:
         document_uuid = uuid.UUID(document_id)
     except ValueError:
         logger.error("invalid_document_id", extra={"extra_fields": {"document_id": document_id}})
+        return
+
+    if quota_service.is_paused():
+        # Leave the document queued: the supervisor re-queues it tomorrow.
+        logger.warning(
+            "processing_paused_quota",
+            extra={"extra_fields": {"document_id": document_id, "event": "paused"}},
+        )
         return
 
     with SessionLocal() as db:
@@ -71,6 +80,21 @@ def process_document_task(self: Task, document_id: str) -> None:
                 },
             )
         except AppError as exc:
+            if exc.code == "AI_QUOTA_EXHAUSTED":
+                # Not a failure: hand the document back to the queue so it can
+                # run after the quota resets, without burning a retry.
+                document_processing.release_for_quota(db, document_uuid)
+                logger.warning(
+                    "processing_paused_quota",
+                    extra={
+                        "extra_fields": {
+                            "document_id": document_id,
+                            "event": "released_to_queue",
+                        }
+                    },
+                )
+                return
+
             if exc.code in PERMANENT_ERROR_CODES:
                 _mark_failed(db, document_uuid, exc.code, exc.message)
                 logger.warning(

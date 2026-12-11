@@ -64,6 +64,11 @@ class Settings(BaseSettings):
     # Celery Beat runs the due-task reminder once a day at this Bangkok hour.
     NOTIFICATION_DAILY_HOUR_BANGKOK: int = 8
 
+    # AI quota guard (v1.2 automation)
+    # Self-imposed daily request budget; the worker pauses when either is spent.
+    AI_DAILY_GENERATION_LIMIT: int = 15
+    AI_DAILY_EMBEDDING_LIMIT: int = 200
+
     # Object storage
     S3_ENDPOINT_URL: str = "http://localhost:9090"
     S3_REGION: str = "us-east-1"

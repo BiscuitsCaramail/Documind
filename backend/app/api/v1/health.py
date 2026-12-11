@@ -6,8 +6,13 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Response
 
 from app.core.config import settings
-from app.schemas.health import LivenessResponse, ReadinessResponse, ServiceHealth
-from app.services import health_service
+from app.schemas.health import (
+    AIQuotaResponse,
+    LivenessResponse,
+    ReadinessResponse,
+    ServiceHealth,
+)
+from app.services import health_service, quota_service
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +36,12 @@ def liveness() -> LivenessResponse:
         version=settings.APP_VERSION,
         timestamp=datetime.now(UTC),
     )
+
+
+@router.get("/health/ai-quota", response_model=AIQuotaResponse)
+def ai_quota() -> AIQuotaResponse:
+    """Daily AI request budget; the worker pauses when it is spent."""
+    return AIQuotaResponse(**quota_service.status())
 
 
 @router.get(

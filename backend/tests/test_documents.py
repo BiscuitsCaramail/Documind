@@ -239,7 +239,9 @@ def test_status_marks_stale_queued_document_as_failed(client) -> None:
     with SessionLocal() as db:
         document = db.get(Document, document_id)
         assert document is not None
-        document.created_at = datetime.now(UTC) - timedelta(minutes=31)
+        stale = datetime.now(UTC) - timedelta(minutes=31)
+        document.created_at = stale
+        document.updated_at = stale
         db.commit()
 
     response = client.get(f"/api/v1/documents/{document_id}/status", headers=headers)

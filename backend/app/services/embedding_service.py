@@ -4,6 +4,7 @@ from typing import Literal
 import httpx
 
 from app.core.config import settings
+from app.services import quota_service
 from app.services.gemini_service import AIPermanentError, AITransientError
 
 logger = logging.getLogger(__name__)
@@ -48,6 +49,10 @@ def embed_query(text: str) -> list[float]:
 
 
 def _embed_batch(texts: list[str], task_type: TaskType) -> list[list[float]]:
+    # Counted per text: that is the unit the provider meters, and it keeps the
+    # daily budget meaningful for 32-item batches.
+    quota_service.consume(quota_service.EMBEDDING, amount=len(texts))
+
     model = settings.EMBEDDING_MODEL
     url = f"{settings.GEMINI_API_BASE.rstrip('/')}/models/{model}:batchEmbedContents"
     payload = {
@@ -73,6 +78,8 @@ def _embed_batch(texts: list[str], task_type: TaskType) -> list[list[float]]:
         raise AITransientError(f"Embedding request failed: {type(exc).__name__}") from exc
 
     if response.status_code == 429 or response.status_code >= 500:
+        if response.status_code == 429:
+            quota_service.trip("provider_429")
         logger.warning(
             "embedding_transient_error",
             extra={"extra_fields": {"status_code": response.status_code}},

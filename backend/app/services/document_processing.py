@@ -75,6 +75,27 @@ def release_for_retry(db: Session, document_id: uuid.UUID) -> None:
     db.commit()
 
 
+def release_for_quota(db: Session, document_id: uuid.UUID) -> None:
+    """Park a document in the queue without spending a retry attempt.
+
+    The AI budget is per day, so a document may legitimately wait several days
+    for its turn; that must not count towards MAX_JOB_ATTEMPTS.
+    """
+    db.execute(
+        update(Document)
+        .where(Document.id == document_id)
+        .values(
+            status="queued",
+            attempt_count=0,
+            error_code=None,
+            error_message=None,
+            processing_started_at=None,
+            updated_at=func.now(),
+        )
+    )
+    db.commit()
+
+
 def save_summary(db: Session, document_id: uuid.UUID, payload: SummaryPayload) -> None:
     """Insert or update the single summary row for a document."""
     statement = (

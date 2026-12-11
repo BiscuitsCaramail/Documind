@@ -20,7 +20,13 @@ from app.schemas.document import (
 )
 from app.schemas.summary import SummaryResponse
 from app.schemas.task import TaskResponse
-from app.services import document_processing, document_service, storage_service, task_service
+from app.services import (
+    document_processing,
+    document_service,
+    quota_service,
+    storage_service,
+    task_service,
+)
 from app.workers.tasks import process_document_task
 
 logger = logging.getLogger(__name__)
@@ -92,6 +98,9 @@ def upload_document(
     content_type = (file.content_type or "").lower()
     if content_type not in ALLOWED_CONTENT_TYPES:
         raise AppError("INVALID_FILE_TYPE", "Only PDF uploads are supported", 415)
+
+    # Don't accept files the worker cannot process today.
+    quota_service.raise_if_paused()
 
     prepared = document_service.prepare_upload(file)
     try:

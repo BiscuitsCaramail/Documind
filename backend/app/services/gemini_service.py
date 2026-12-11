@@ -6,6 +6,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.core.config import settings
 from app.schemas.summary import SummaryPayload
+from app.services import quota_service
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +54,8 @@ def request_structured(
     if not api_key or api_key.startswith("replace_me"):
         raise AIPermanentError("Gemini API key is not configured")
 
+    quota_service.consume(quota_service.GENERATION)
+
     url = f"{settings.GEMINI_API_BASE.rstrip('/')}/models/{settings.GEMINI_MODEL}:generateContent"
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
@@ -76,6 +79,9 @@ def request_structured(
         raise AITransientError(f"Gemini request failed: {type(exc).__name__}") from exc
 
     if response.status_code == 429 or response.status_code >= 500:
+        if response.status_code == 429:
+            # The provider says the real quota is gone: stop for today.
+            quota_service.trip("provider_429")
         logger.warning(
             "gemini_transient_error",
             extra={"extra_fields": {"status_code": response.status_code}},
