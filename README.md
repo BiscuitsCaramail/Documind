@@ -85,7 +85,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 | Notification list / unread count / mark read / mark all read | ✅ |
 | หน้า `/notifications` + badge บนเมนู + ทดสอบ job ซ้ำแบบ idempotent | ✅ |
 | Automated tests: notifications (9 tests) | ✅ |
-| Worker + Beat เปิดเองเมื่อ logon (Startup shortcut + supervisor) | ✅ |
+| Worker + Beat เปิดเองเมื่อ logon (ทางเลือก, ปัจจุบันปิดอยู่ — `dev.ps1 start` เปิดให้แทน) | ✅ |
 | เพดานโควตา AI รายวัน + หยุด worker อัตโนมัติเมื่อโควตาใกล้หมด | ✅ |
 | หน้า System health แสดงโควตา AI และเวลากลับมาทำงาน | ✅ |
 | Production deploy + Demo URL | ⏳ รอ credentials/บัญชี platform |
@@ -103,7 +103,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 **เกณฑ์ผ่าน Phase 6:** tests ครบ + coverage ≥ 70%, CI เขียว, AI eval ผ่านเกณฑ์, เอกสาร architecture/ER/deployment ครบ — **ผ่านแล้ว** (tests 53 passed / coverage 92.8%, CI เขียว, AI eval รันเต็มรอบ 2026-12-10 ผ่านทุกเกณฑ์: recall 100%, false positive 0%, deadline hallucination 0, JSON valid 100% — ดู [docs/ai-eval.md](docs/ai-eval.md))
 **เกณฑ์ผ่าน Phase 7 (v1.1 RAG Chat):** `document_chunks` + pgvector, ล็อก embedding model/dimension, chunk size/overlap/top-k/threshold, `chat_sessions` + `chat_messages`, citation จาก chunk จริง, แยก session ได้, context ไม่พอ → ตอบว่าไม่พบโดยไม่เรียก Gemini — **ผ่านแล้ว** (tests 66 passed / coverage 92.6%, live test: ถามเรื่อง deadline → ตอบพร้อม `[1]` + citation หน้า 1 similarity 0.65–0.73, ถามราคาทอง → `ไม่พบข้อมูลนี้ในเอกสาร` โดยไม่เรียก generation, คลิก citation → PDF กระโดดไปหน้าที่ถูกต้อง)
 **เกณฑ์ผ่าน Phase 8 (v1.2 Notifications):** ตาราง `notifications` + unique constraint, scheduled job ด้วย Celery Beat, notification list / mark read / unread count, ทดสอบ job ซ้ำ — **ผ่านแล้ว** (tests 75 passed / coverage 93.1%, live: รัน job สองครั้งได้ `created=2` แล้ว `created=0 skipped=2`, UI แสดง badge, mark read และ mark all read ทำงาน)
-**เกณฑ์ผ่าน Phase 9 (Worker automation + AI quota guard):** worker/beat เปิดเองเมื่อ logon, เพดาน AI รายวันนับรวมทุก generation/embedding, ชนเพดานแล้ว worker หยุดเอง + เอกสารกลับไป `queued`, เอกสารถูกส่งเข้าคิวใหม่ให้เองวันถัดไป — **ผ่านแล้ว** (tests 84 passed / coverage 92.5%; live: trip quota แล้ว supervisor สั่งหยุด worker ภายใน 20 วิ, `clear_pause` แล้ว worker กลับมา `ready` เอง; หน่วง Docker ตอนบูตด้วย)
+**เกณฑ์ผ่าน Phase 9 (Worker automation + AI quota guard):** supervisor เปิด worker/beat ให้เอง (ตอน `start` หรือตอน logon ถ้าติดตั้ง autostart), เพดาน AI รายวันนับรวมทุก generation/embedding, ชนเพดานแล้ว worker หยุดเอง + เอกสารกลับไป `queued`, เอกสารถูกส่งเข้าคิวใหม่ให้เองวันถัดไป — **ผ่านแล้ว** (tests 84 passed / coverage 92.5%; live: trip quota แล้ว supervisor สั่งหยุด worker ภายใน 20 วิ, `clear_pause` แล้ว worker กลับมา `ready` เอง; หน่วง Docker ตอนบูตด้วย)
 
 ส่วน Frontend UI v1.0 และ production deploy + Demo URL: UI เสร็จแล้ว; deploy **รอเลือก platform และ credentials** (ดู [docs/deployment.md](docs/deployment.md))
 
@@ -224,9 +224,8 @@ Worker เป็นผู้ดาวน์โหลดไฟล์จาก S3,
 
 ## Daily Use (หลังรีสตาร์ทเครื่อง)
 
-หลังล็อกอิน Windows ให้รอประมาณ 1–2 นาที — supervisor จะเปิด Docker Desktop, containers (postgres/redis/s3mock),
-worker และ beat ให้เอง (ถ้า container ถูกสั่ง stop ไว้ ก็เปิดกลับให้)
-จากนั้นเปิด API + หน้าเว็บด้วยคำสั่งเดียว:
+**ค่าเริ่มต้นของเครื่องนี้: ไม่มีอะไรเปิดเองตอนล็อกอิน** (ตั้งใจให้เบาเครื่อง — เหมาะกับเครื่องที่สเปกไม่แรง)
+เมื่ออยากใช้ ดับเบิลคลิกปุ่มเดียวแล้วรอประมาณ 1–2 นาที:
 
 ```powershell
 # ทางที่ง่ายที่สุด: ดับเบิลคลิก start_documind.cmd ที่ root ของโปรเจกต์
@@ -237,8 +236,8 @@ powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 start
 powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 status
 ```
 
-สคริปต์ `start` จะ: เปิด Docker ถ้ายังไม่ขึ้น → เปิด postgres/redis/s3mock → อัปเดต migration →
-เปิด API (8000) และ frontend (5173) ให้เบื้องหลัง (log อยู่ที่ `backend\logs\`)
+สคริปต์ `start` จะ: เปิด Docker Desktop ถ้ายังไม่ขึ้น (รอจนพร้อม) → เปิด postgres/redis/s3mock →
+อัปเดต migration → เปิด API (8000) + frontend (5173) + worker/beat ให้เบื้องหลัง (log อยู่ที่ `backend\logs\`)
 
 เปิดเว็บที่ **http://localhost:5173** (บัญชี demo: `demo@documind.dev` / `DemoPass123!`)
 
@@ -253,9 +252,20 @@ powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 stop
 powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 stop-all
 ```
 
-> หลัง `stop-all` แล้ว worker จะไม่กลับมาเองจนกว่าจะ logon ใหม่ หรือรัน
-> `backend\scripts\install_autostart.ps1` อีกครั้ง
-> ถ้าอยากให้ worker เปิดเองทุกวันแต่ปิด API/เว็บตอนเลิกงาน ให้ใช้ `stop` ไม่ใช่ `stop-all`
+> หลัง `stop-all` แล้วทุกอย่างหยุดจนกว่าจะสั่ง `start` อีกครั้ง (ไม่มีอะไรเด้งกลับมาเอง)
+> ถ้าอยากให้ worker ทำงานต่อหลังปิดเว็บ ให้ใช้ `stop` ไม่ใช่ `stop-all`
+
+**ทางเลือก: ให้เปิดเองทุกครั้งที่ล็อกอิน Windows**
+
+ถ้าเครื่องแรงพอ และอยากให้ worker/beat เปิดเองโดยไม่ต้องกด `start` ให้ติดตั้งครั้งเดียว:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File backend\scripts\install_autostart.ps1          # เปิดใช้
+powershell -ExecutionPolicy Bypass -File backend\scripts\install_autostart.ps1 -Remove  # ปิดใช้
+```
+
+> ในเครื่องนี้ตั้งเป็น **ปิด** ไว้ (ค่าเริ่มต้น) — ไม่มี shortcut ใน Startup folder
+> และ Docker Desktop ก็ไม่ได้ตั้งเป็น AutoStart เช่นกัน
 
 ---
 
@@ -319,8 +329,9 @@ npm run dev
 docker compose down          # หยุด containers, เก็บข้อมูล
 docker compose down -v       # หยุดและลบ volumes ทั้งหมด (ข้อมูลหาย)
 
-# หยุด worker/beat ที่ supervisor ดูแล (ไม่ให้เปิดเองตอน logon)
+# หยุด worker/beat ที่ supervisor ดูแล
 powershell -ExecutionPolicy Bypass -File backend\scripts\install_autostart.ps1 -Remove
+# (ถ้าเคยติดตั้ง autostart ไว้) หรือปิดทั้งหมดด้วย scripts\dev.ps1 stop-all
 ```
 
 > ถ้ารัน worker ใน Docker (`docker compose up`) ไม่ต้องเปิด supervisor บนเครื่องซ้ำ — ใช้อย่างใดอย่างหนึ่ง
@@ -344,26 +355,26 @@ uvicorn app.main:app --reload --port 8000
 
 Backend อ่าน `.env` จาก root โดยอัตโนมัติ (ดู `backend/app/core/config.py`)
 
-### Worker + Beat อัตโนมัติ (พร้อมเพดานโควตา AI)
+### Worker + Beat (พร้อมเพดานโควตา AI)
 
-ปกติต้องเปิด Celery worker เองทุกครั้งหลังรีสตาร์ท — โปรเจกต์นี้มี supervisor ตัวเล็ก ๆ ที่:
+ปกติต้องเปิด Celery worker เองทุกครั้ง — โปรเจกต์นี้แก้ด้วย supervisor ตัวเล็ก ๆ ที่:
 
-1. เปิด `celery worker` + `celery beat` ให้เมื่อ Windows logon (ผ่าน shortcut ใน Startup folder)
+1. เปิด `celery worker` + `celery beat` ให้ (สั่งผ่าน `scripts\dev.ps1 start` หรือ `start_documind.cmd`)
 2. นับจำนวนคำขอ AI ที่ใช้ไปในแต่ละวัน (รีเซ็ตเที่ยงคืนเวลาไทย)
 3. เมื่อใช้ถึงเพดานที่ตั้งไว้ → **หยุด worker ทันที** ไม่ให้กินโควตาจริงของ Gemini จนหมด
 4. เอกสารที่ค้างอยู่จะถูกตั้งกลับเป็น `queued` และ **ส่งเข้าคิวใหม่เองในวันถัดไป**
-5. ถ้า Docker Desktop ยังไม่ขึ้นตอนบูต จะรอ PostgreSQL/Redis ให้พร้อมก่อน (และลองเปิด Docker Desktop ให้)
+5. ถ้า Docker Desktop ยังไม่ขึ้น จะรอ PostgreSQL/Redis ให้พร้อมก่อน (และลองเปิด Docker Desktop ให้)
 
 ```powershell
-# ติดตั้งครั้งเดียว: สร้าง shortcut ใน Startup + เริ่ม supervisor ทันที
+# ไม่ต้องทำอะไรเพิ่ม: start_documind.cmd / scripts\dev.ps1 start เปิด supervisor ให้อยู่แล้ว
+
+# ทางเลือก (สำหรับคนที่อยากให้เปิดเองตอนล็อกอิน Windows ด้วย)
 powershell -ExecutionPolicy Bypass -File backend\scripts\install_autostart.ps1
+powershell -ExecutionPolicy Bypass -File backend\scripts\install_autostart.ps1 -Remove
 
 # ดูว่า supervisor/worker ทำงานอยู่ไหม + ดูโควตา
 Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match "worker_supervisor|celery" }
 Invoke-RestMethod http://localhost:8000/api/v1/health/ai-quota
-
-# หยุด/ถอนออก
-powershell -ExecutionPolicy Bypass -File backend\scripts\install_autostart.ps1 -Remove
 ```
 
 Log อยู่ที่ `backend/logs/supervisor.log`, `worker.log`, `beat.log`

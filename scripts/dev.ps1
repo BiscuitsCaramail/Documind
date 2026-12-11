@@ -5,14 +5,15 @@
 
 .DESCRIPTION
     start    - ensure Docker is up, start infrastructure, apply migrations,
-               then start the API (port 8000) and the Vite dev server (5173).
+               then start the API (port 8000), the Vite dev server (5173) and
+               the worker/beat supervisor.
     stop     - stop only the API and the frontend dev server.
     stop-all - stop the API, frontend, worker/beat supervisor and containers.
     status   - show what is running and the remaining AI quota.
 
-    The Celery worker + beat are started automatically at Windows logon by
-    scripts\worker_supervisor.py (see install_autostart.ps1), so "start" does
-    not touch them.
+    Nothing starts by itself at logon by default (keeps slow machines light).
+    "start" also launches scripts\worker_supervisor.py, so queued documents are
+    processed without installing the optional Windows autostart shortcut.
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 start
@@ -102,12 +103,44 @@ function Get-CeleryProcesses {
         Where-Object { $_.CommandLine -like "*app.workers.celery_app.celery_app*" }
 }
 
+function Start-Supervisor {
+    if (Get-Supervisor) {
+        Write-Host "[ok] worker/beat supervisor already running" -ForegroundColor Green
+        return
+    }
+    $pythonw = Join-Path $backend ".venv\Scripts\pythonw.exe"
+    $supervisor = Join-Path $backend "scripts\worker_supervisor.py"
+    if (-not (Test-Path $pythonw) -or -not (Test-Path $supervisor)) {
+        Write-Host "[!!] worker supervisor not found - uploads will stay queued" -ForegroundColor Red
+        return
+    }
+    Write-Host "[..] starting worker/beat supervisor (log: backend\logs\supervisor.log)"
+    # Create the process through WMI so it is fully detached: it must not
+    # inherit this shell's stdout (that keeps a console/pipeline open forever)
+    # and it must survive after this script exits.
+    $commandLine = '"{0}" "{1}"' -f $pythonw, $supervisor
+    $created = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+        CommandLine      = $commandLine
+        CurrentDirectory = $backend
+    }
+    if ($created.ReturnValue -ne 0) {
+        Write-Host ("[!!] cannot start supervisor (Win32 error {0})" -f $created.ReturnValue) -ForegroundColor Red
+        return
+    }
+    Start-Sleep -Seconds 5
+    if (Get-Supervisor) {
+        Write-Host "[ok] worker/beat supervisor is up" -ForegroundColor Green
+    } else {
+        Write-Host "[!!] supervisor did not stay up - see backend\logs\supervisor.log" -ForegroundColor Yellow
+    }
+}
+
 function Show-Status {
     Write-Host ""
     Write-Host "DocuMind status" -ForegroundColor Cyan
     Write-Host ("  API        : " + $(if (Test-Port 8000) { "running  -> http://localhost:8000" } else { "stopped" }))
     Write-Host ("  Frontend   : " + $(if (Test-Port 5173) { "running  -> http://localhost:5173" } else { "stopped" }))
-    Write-Host ("  Worker/beat: " + $(if (Get-Supervisor) { "supervised (auto-starts at logon)" } else { "not running - run backend\scripts\install_autostart.ps1" }))
+    Write-Host ("  Worker/beat: " + $(if (Get-Supervisor) { "running (supervised)" } else { "stopped - run start_documind.cmd" }))
 
     if (Test-Port 8000) {
         try {
@@ -200,15 +233,11 @@ function Start-Project {
     }
     if (-not (Wait-Port 5173 60)) { throw "Frontend did not start. See backend\logs\frontend.err.log" }
 
+    Start-Supervisor
+
     Write-Host "[ok] API ready: http://localhost:8000/docs" -ForegroundColor Green
     Write-Host "[ok] Frontend ready: http://localhost:5173" -ForegroundColor Green
     Show-Status
-
-    if (-not (Get-Supervisor)) {
-        Write-Host "Worker is not running. Enable the automatic worker once:" -ForegroundColor Yellow
-        Write-Host "  powershell -ExecutionPolicy Bypass -File backend\scripts\install_autostart.ps1" -ForegroundColor Yellow
-        Write-Host ""
-    }
 }
 
 function Stop-Dev {

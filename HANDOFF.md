@@ -76,11 +76,13 @@ Docker containers (infrastructure only):
 
 | Process | ดูแลโดย | หมายเหตุ |
 |---|---|---|
-| API (uvicorn) | เปิดเอง / สคริปต์ dev | port 8000 |
-| Celery worker + beat | `backend/scripts/worker_supervisor.py` (Startup shortcut) | log ที่ `backend/logs/` |
-| Vite dev server | `npm run dev` | port 5173 |
+| API (uvicorn) | `scripts\dev.ps1 start` | port 8000 |
+| Celery worker + beat | `backend/scripts/worker_supervisor.py` (เปิดโดย `dev.ps1 start`; autostart ตอน logon เป็นทางเลือก) | log ที่ `backend/logs/` |
+| Vite dev server | `scripts\dev.ps1 start` | port 5173 |
 
-- supervisor เปิดเองทุกครั้งที่ logon และ **หยุด worker เองเมื่อโควตา AI หมด** แล้วกลับมาในวันถัดไป
+- **ค่าเริ่มต้นที่ตั้งไว้: ไม่มีอะไรเปิดเองตอน logon** (เครื่องช้า) — ไม่มี shortcut ใน Startup folder และ Docker Desktop AutoStart = False
+- `scripts\dev.ps1 start` (หรือ `start_documind.cmd`) เปิดให้ครบในครั้งเดียว: Docker/containers → migration → API + frontend + supervisor
+- ถ้าติดตั้ง autostart (`install_autostart.ps1`) supervisor จะเปิดทุกครั้งที่ logon และ **หยุด worker เองเมื่อโควตา AI หมด** แล้วกลับมาในวันถัดไป
 - ตอนบูต supervisor จะเปิด Docker Desktop + containers (postgres/redis/s3mock) ให้ถ้ายังไม่ขึ้น
 - เปิด/ปิดประจำวันด้วย `scripts\dev.ps1 start | stop | stop-all | status` (ดู README หัวข้อ Daily Use)
 - ระหว่างหยุด: อัปโหลด/แชท/reprocess จะได้ `503 AI_QUOTA_EXHAUSTED`; ดูสถานะที่ `GET /api/v1/health/ai-quota`
@@ -167,7 +169,8 @@ docker compose ps
 cd backend
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
-# worker + beat (เปิดเองทุก logon; ติดตั้งครั้งเดียว)
+# worker + beat (ไม่ต้องสั่งเอง: dev.ps1 start เปิด supervisor ให้)
+# ถ้าต้องการให้เปิดเองทุก logon ด้วย (ทางเลือก):
 .\scripts\install_autostart.ps1
 ```
 
@@ -1448,7 +1451,9 @@ cd ..
 Invoke-RestMethod http://localhost:8000/api/v1/health/ready
 Invoke-RestMethod http://localhost:8000/api/v1/health/ai-quota
 
-# worker + beat (host, เปิดเองตอน logon)
+# worker + beat (host): dev.ps1 start เปิด supervisor ให้อยู่แล้ว
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 start
+# ทางเลือก: ให้เปิดเองตอน logon ด้วย
 powershell -ExecutionPolicy Bypass -File backend\scripts\install_autostart.ps1
 powershell -ExecutionPolicy Bypass -File backend\scripts\install_autostart.ps1 -Remove
 Get-Content backend\logs\supervisor.log -Tail 20
@@ -1606,6 +1611,11 @@ Live verification:
 - `quota_service.trip("manual_test")` → ภายใน 20 วิ supervisor หยุด worker, beat ยังอยู่
 - `clear_pause()` → รอบถัดไป worker กลับมา ready เอง
 - หมายเหตุ: ใช้ `pythonw.exe` จึงไม่มี console; ดู log อย่างเดียว
+- **ปรับภายหลัง (2026-12-11):** ผู้ใช้แจ้งว่าเครื่องช้า จึง **ถอด autostart ออก** (ไม่มี shortcut ใน Startup แล้ว,
+  Docker Desktop AutoStart = False) และให้ `scripts\dev.ps1 start` เป็นตัวเปิด supervisor เอง
+  — `start` = Docker/containers → migration → API + frontend + supervisor; `stop` = API + frontend
+  เท่านั้น (worker ยังทำงาน); `stop-all` = ปิดหมด และไม่มีอะไรเด้งกลับจนกว่าจะสั่ง `start`
+  ถ้าอยากได้ autostart คืน ให้รัน `install_autostart.ps1` (ยังใช้งานได้เหมือนเดิม)
 
 ### 19.6 คำสั่งที่เกี่ยวข้อง
 
