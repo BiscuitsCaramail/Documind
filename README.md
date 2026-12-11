@@ -222,6 +222,42 @@ Worker เป็นผู้ดาวน์โหลดไฟล์จาก S3,
 
 ---
 
+## Daily Use (หลังรีสตาร์ทเครื่อง)
+
+หลังล็อกอิน Windows ให้รอประมาณ 1–2 นาที — supervisor จะเปิด Docker Desktop, worker และ beat ให้เอง
+จากนั้นเปิด API + หน้าเว็บด้วยคำสั่งเดียว:
+
+```powershell
+# ทางที่ง่ายที่สุด: ดับเบิลคลิก start_documind.cmd ที่ root ของโปรเจกต์
+# หรือรันใน PowerShell:
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 start
+
+# ตรวจว่าอะไรทำงานอยู่ + โควตา AI
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 status
+```
+
+สคริปต์ `start` จะ: เปิด Docker ถ้ายังไม่ขึ้น → เปิด postgres/redis/s3mock → อัปเดต migration →
+เปิด API (8000) และ frontend (5173) ให้เบื้องหลัง (log อยู่ที่ `backend\logs\`)
+
+เปิดเว็บที่ **http://localhost:5173** (บัญชี demo: `demo@documind.dev` / `DemoPass123!`)
+
+**วิธีปิด**
+
+```powershell
+# ปิดเฉพาะ API + หน้าเว็บ (worker ยังทำงานเบื้องหลัง)
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 stop
+
+# ปิดทุกอย่าง: API + หน้าเว็บ + worker/beat + containers (ข้อมูลยังอยู่)
+# ทางที่ง่ายที่สุด: ดับเบิลคลิก stop_documind.cmd
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 stop-all
+```
+
+> หลัง `stop-all` แล้ว worker จะไม่กลับมาเองจนกว่าจะ logon ใหม่ หรือรัน
+> `backend\scripts\install_autostart.ps1` อีกครั้ง
+> ถ้าอยากให้ worker เปิดเองทุกวันแต่ปิด API/เว็บตอนเลิกงาน ให้ใช้ `stop` ไม่ใช่ `stop-all`
+
+---
+
 ## Quick Start (Windows PowerShell)
 
 ### 1. สิ่งที่ต้องมี

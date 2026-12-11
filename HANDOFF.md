@@ -81,6 +81,7 @@ Docker containers (infrastructure only):
 | Vite dev server | `npm run dev` | port 5173 |
 
 - supervisor เปิดเองทุกครั้งที่ logon และ **หยุด worker เองเมื่อโควตา AI หมด** แล้วกลับมาในวันถัดไป
+- เปิด/ปิดประจำวันด้วย `scripts\dev.ps1 start | stop | stop-all | status` (ดู README หัวข้อ Daily Use)
 - ระหว่างหยุด: อัปโหลด/แชท/reprocess จะได้ `503 AI_QUOTA_EXHAUSTED`; ดูสถานะที่ `GET /api/v1/health/ai-quota`
 
 URLs:
@@ -1410,7 +1411,16 @@ Reprocess: `reset_for_reprocess` ลบ draft เดิมก่อน enqueue; 
 cd C:\Project1
 
 # เริ่มระบบ
-docker compose up -d
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 start
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 status
+# หรือดับเบิลคลิก start_documind.cmd (เปิด API + frontend + infra + migration)
+
+# ปิดเฉพาะ API + frontend
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 stop
+
+# ปิดทุกอย่าง (API + frontend + worker/beat + containers)
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 stop-all
+# หรือดับเบิลคลิก stop_documind.cmd
 
 # rebuild image
 docker compose up -d --build
