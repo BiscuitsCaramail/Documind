@@ -43,9 +43,9 @@ class Settings(BaseSettings):
 
     # AI
     GEMINI_API_KEY: str = "replace_me"
-    GEMINI_MODEL: str = "gemini-3.5-flash"
+    GEMINI_MODEL: str = "gemini-3.8-flash"
     GEMINI_API_BASE: str = "https://generativelanguage.googleapis.com/v1beta"
-    GEMINI_TIMEOUT_SECONDS: int = 60
+    GEMINI_TIMEOUT_SECONDS: int = 120
     MAX_SUMMARY_CHARS: int = 60000
 
     # RAG (v1.1)

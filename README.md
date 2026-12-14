@@ -887,6 +887,29 @@ cd backend
 
 ---
 
+## แก้ปัญหาเบื้องต้น
+
+| อาการ | สาเหตุที่พบบ่อย | วิธีแก้ |
+|---|---|---|
+| แชท/สรุปขึ้น **"AI ไม่พร้อมใช้งานชั่วคราว"** | `GEMINI_MODEL` ที่ตั้งไว้ไม่ตอบสนอง (โมเดลถูกเลิกให้บริการ หรือ preview บางตัวค้างเมื่อใช้ `responseSchema`) | เปลี่ยน `GEMINI_MODEL` ใน `.env` เป็นโมเดลที่ใช้งานได้ (ค่าเริ่มต้นใหม่: `gemini-3.8-flash`) แล้วรีสตาร์ท API |
+| AI ใช้เวลานานผิดปกติ (> 1 นาที) | โมเดลใหม่มี "thinking" ในตัว | ตั้ง `GEMINI_TIMEOUT_SECONDS=120` (ค่าเริ่มต้นใหม่) หรือใช้ `gemini-3.5-flash-lite` ถ้ารับคุณภาพแบบเร็วได้ |
+| ขึ้น **"โควตา AI ของวันนี้ใกล้หมด"** | ใช้ครบ `AI_DAILY_GENERATION_LIMIT` / `AI_DAILY_EMBEDDING_LIMIT` | รอเที่ยงคืนเวลาไทย (worker กลับมาเอง) หรือดูสถานะที่ `/system` |
+| เอกสารค้าง `queued` นาน | worker ไม่ได้ทำงาน | `powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 status` แล้ว `start` อีกครั้ง |
+| หน้าเว็บเข้าไม่ได้ | API/frontend ไม่ได้เปิด | ดับเบิลคลิก `start_documind.cmd` หรือรัน `scripts\dev.ps1 start` |
+
+จุดตรวจก่อนอื่นเสมอ:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 status
+Get-Content backend\logs\api.log -Tail 20        # chat_ai_error, gemini_transient_error
+Get-Content backend\logs\worker.log -Tail 20     # งานเอกสาร
+```
+
+> หมายเหตุ: การเลือกโมเดลขึ้นกับบัญชี/ช่วงเวลา — ถ้าโมเดลหนึ่งใช้ไม่ได้ ให้ลองจากรายการที่ยังเปิดให้ใช้
+> `GET https://generativelanguage.googleapis.com/v1beta/models?key=<API_KEY>` แล้วเลือกตัวที่ `supportedGenerationMethods` มี `generateContent`
+
+---
+
 ## Security Notes
 
 - `.env` ถูก ignore และต้องไม่ commit

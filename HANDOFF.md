@@ -1616,6 +1616,9 @@ Live verification:
   — `start` = Docker/containers → migration → API + frontend + supervisor; `stop` = API + frontend
   เท่านั้น (worker ยังทำงาน); `stop-all` = ปิดหมด และไม่มีอะไรเด้งกลับจนกว่าจะสั่ง `start`
   ถ้าอยากได้ autostart คืน ให้รัน `install_autostart.ps1` (ยังใช้งานได้เหมือนเดิม)
+- **อัปเดต 2026-12-14:** `gemini-3.5-flash` ตอบไม่ทัน (read timeout 60 วิ → `AITransientError` → `503 CHAT_AI_UNAVAILABLE`)
+  และ `gemini-3-flash-preview` ค้างเมื่อส่ง `responseSchema` → เปลี่ยน `GEMINI_MODEL=gemini-3.8-flash`
+  (schema ทำงาน, ~13-56 วิต่อคำขอ) และเพิ่ม `GEMINI_TIMEOUT_SECONDS=120`; chat ทดสอบจริงได้คำตอบพร้อม citation 3 แหล่ง
 
 ### 19.6 คำสั่งที่เกี่ยวข้อง
 
