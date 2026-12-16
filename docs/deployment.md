@@ -68,7 +68,8 @@
 
 1. สร้าง API key ใน Google AI Studio
 2. ตรวจว่า `GEMINI_MODEL` ที่ตั้งยังเปิดให้ใช้กับ key นั้น
-   (ปัจจุบันโปรเจกต์ใช้ `gemini-3.5-flash`)
+   (ค่าปัจจุบัน `gemini-3.8-flash` — ต้องรองรับ `responseSchema` และตอบภายใน `GEMINI_TIMEOUT_SECONDS`;
+   `gemini-3.5-flash` เคยใช้ได้แต่ปัจจุบัน timeout, `gemini-3-flash-preview` ค้างเมื่อส่ง schema)
 
 ---
 
@@ -169,7 +170,8 @@ REDIS_URL=rediss://default:<pass>@<host>:<port>
 
 # AI
 GEMINI_API_KEY=<key>
-GEMINI_MODEL=gemini-3.5-flash
+GEMINI_MODEL=gemini-3.8-flash
+GEMINI_TIMEOUT_SECONDS=120
 MAX_SUMMARY_CHARS=60000
 
 # RAG
