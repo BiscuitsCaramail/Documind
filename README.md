@@ -7,7 +7,7 @@
 
 **Intelligent Document & Task Automation Platform** — อ่าน สรุป และเปลี่ยนเอกสาร PDF ให้เป็นงานที่ต้องทำ
 
-> สถานะ: **Phase 1–9 เสร็จครบ (v1.2)** — เหลือเฉพาะ production deploy ที่รอเลือก platform และ credentials
+> สถานะ: **Phase 1–9 เสร็จครบ (v1.2)** — เหลือ production deploy + Demo URL (รอ credentials) และ Demo Video
 > Stack หลัก: React + TypeScript · FastAPI · PostgreSQL + pgvector · Redis + Celery · Gemini
 
 **ทำอะไรได้บ้าง**
@@ -18,7 +18,25 @@
 - จัดการงานและแจ้งเตือนกำหนดส่ง (3 วัน / 1 วัน / วันครบกำหนด)
 - คุมโควตา AI รายวันไม่ให้ใช้เกิน พร้อมหยุดและกลับมาทำงานเองวันถัดไป
 
-**สารบัญ:** [เริ่มใช้งานเร็ว](#เริ่มใช้งานเร็ว) · [ใช้ประจำวัน](#ใช้ประจำวัน) · [โควตา AI](#โควตา-ai-กันใช้เกินโควตา) · [ภาพรวม](#overview) · [สถานะการพัฒนา](#สถานะการพัฒนา) · [Tech Stack](#tech-stack) · [API](#api-phase-1-8) · [Environment Variables](#environment-variables)
+**สารบัญ:** [เริ่มใช้งานเร็ว](#เริ่มใช้งานเร็ว) · [ใช้ประจำวัน](#ใช้ประจำวัน) · [โควตา AI](#โควตา-ai-กันใช้เกินโควตา) · [Screenshots](#screenshots) · [ภาพรวม](#overview) · [สถานะการพัฒนา](#สถานะการพัฒนา) · [Tech Stack](#tech-stack) · [API](#api-phase-1-8) · [Environment Variables](#environment-variables)
+
+---
+
+## Screenshots
+
+ภาพหน้าจอจากแอปจริง (UI v1.2) — เก็บไฟล์ไว้ที่ [`docs/screenshots/`](docs/screenshots)
+
+| หน้า | ภาพ |
+|---|---|
+| Dashboard | ![Dashboard](docs/screenshots/01-dashboard.png) |
+| เอกสารของฉัน | ![Documents](docs/screenshots/02-documents.png) |
+| รายละเอียดเอกสาร + PDF preview | ![Document preview](docs/screenshots/03-document-preview.png) |
+| สรุป + ประเด็นสำคัญจาก AI | ![AI summary](docs/screenshots/04-ai-summary.png) |
+| ถาม-ตอบกับเอกสารพร้อม citation | ![RAG chat](docs/screenshots/05-rag-chat-citations.png) |
+| งานของฉัน (Tasks) | ![Tasks](docs/screenshots/06-tasks.png) |
+| การแจ้งเตือน | ![Notifications](docs/screenshots/07-notifications.png) |
+| System health | ![System health](docs/screenshots/08-system-health.png) |
+| โควตา AI รายวัน | ![AI quota](docs/screenshots/09-ai-quota.png) |
 
 ---
 
@@ -225,7 +243,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 **เกณฑ์ผ่าน Phase 8 (v1.2 Notifications):** ตาราง `notifications` + unique constraint, scheduled job ด้วย Celery Beat, notification list / mark read / unread count, ทดสอบ job ซ้ำ — **ผ่านแล้ว** (tests 75 passed / coverage 93.1%, live: รัน job สองครั้งได้ `created=2` แล้ว `created=0 skipped=2`, UI แสดง badge, mark read และ mark all read ทำงาน)
 **เกณฑ์ผ่าน Phase 9 (Worker automation + AI quota guard):** supervisor เปิด worker/beat ให้เอง (ตอน `start` หรือตอน logon ถ้าติดตั้ง autostart), เพดาน AI รายวันนับรวมทุก generation/embedding, ชนเพดานแล้ว worker หยุดเอง + เอกสารกลับไป `queued`, เอกสารถูกส่งเข้าคิวใหม่ให้เองวันถัดไป — **ผ่านแล้ว** (tests 84 passed / coverage 92.5%; live: trip quota แล้ว supervisor สั่งหยุด worker ภายใน 20 วิ, `clear_pause` แล้ว worker กลับมา `ready` เอง; หน่วง Docker ตอนบูตด้วย)
 
-ส่วน Frontend UI v1.0 และ production deploy + Demo URL: UI เสร็จแล้ว; deploy **รอเลือก platform และ credentials** (ดู [docs/deployment.md](docs/deployment.md))
+ส่วน Frontend UI v1.2 และ Screenshots: เสร็จแล้ว (2026-12-16); production deploy + Demo URL **รอเลือก platform และ credentials** (ดู [docs/deployment.md](docs/deployment.md)) — เหลือ Demo Video
 
 ---
 
@@ -236,6 +254,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 | [docs/architecture.md](docs/architecture.md) | System architecture, sequence diagram, ER diagram, task lifecycle |
 | [docs/ai-eval.md](docs/ai-eval.md) | ผลประเมินคุณภาพ AI จาก fixtures 10 ไฟล์ |
 | [docs/deployment.md](docs/deployment.md) | Production checklist และขั้นตอน deploy |
+| [docs/screenshots/](docs/screenshots/) | ภาพหน้าจอ UI v1.2 (9 ภาพ) |
 | [HANDOFF.md](HANDOFF.md) | บันทึกการทำงานและเกณฑ์ผ่านแต่ละ Phase |
 
 ---
@@ -298,7 +317,7 @@ DocuMind AI ช่วยผู้ใช้จัดการเอกสาร P
 | ORM / Migration | SQLAlchemy 2.0 (sync) + Alembic |
 | Database | PostgreSQL 16 + pgvector (HNSW, cosine) |
 | Auth | Argon2 (pwdlib) + JWT (PyJWT) + HttpOnly refresh cookie |
-| AI | Google Gemini API — `gemini-3.5-flash` (summary/tasks/chat) + `gemini-embedding-001` (1536 มิติ) |
+| AI | Google Gemini API — `gemini-3.8-flash` (summary/tasks/chat) + `gemini-embedding-001` (1536 มิติ) |
 | PDF | PyMuPDF |
 | Background jobs | Celery + Redis (worker + Celery Beat) |
 | Object storage | S3Mock (dev) / Cloudflare R2 หรือ S3 (prod) |
@@ -455,9 +474,9 @@ Log อยู่ที่ `backend/logs/supervisor.log`, `worker.log`, `beat.log
 | `DAILY_PAGE_QUOTA` | `200` | Quota หน้า/ผู้ใช้/วัน |
 | `GLOBAL_DAILY_FILE_QUOTA` | `100` | Quota ไฟล์ทั้งระบบ/วัน |
 | `GEMINI_API_KEY` | ต้องตั้งเอง | API key สำหรับ Gemini (ว่าง/`replace_me` → งาน fail) |
-| `GEMINI_MODEL` | `gemini-3.5-flash` | ชื่อโมเดล |
+| `GEMINI_MODEL` | `gemini-3.8-flash` | ชื่อโมเดล (ต้องรองรับ `responseSchema`) |
 | `GEMINI_API_BASE` | `https://generativelanguage.googleapis.com/v1beta` | REST endpoint |
-| `GEMINI_TIMEOUT_SECONDS` | `60` | Timeout ต่อครั้ง |
+| `GEMINI_TIMEOUT_SECONDS` | `120` | Timeout ต่อครั้ง |
 | `MAX_SUMMARY_CHARS` | `60000` | จำนวนตัวอักษรสูงสุดที่ส่งให้ AI |
 | `MIN_TEXT_LENGTH` | `50` | ต่ำกว่านี้ถือว่าไม่มี text layer |
 | `EMBEDDING_MODEL` | `gemini-embedding-001` | โมเดล embedding (ล็อกใน migration 1536 มิติ) |
@@ -697,7 +716,7 @@ Retry policy:
       { "source_number": 1, "page_number": 1, "similarity": 0.7267,
         "snippet": "Quarterly operations review. …", "chunk_id": "…" }
     ],
-    "model_name": "gemini-3.5-flash"
+    "model_name": "gemini-3.8-flash"
   }
 }
 ```

@@ -1549,8 +1549,9 @@ Remote: ไม่มี (local repo)
 
 - [ ] Production deploy จริง + Demo URL (ต้องมีบัญชี/credentials ของ platform)
 - [x] รัน AI eval เต็มรอบหลัง quota reset แล้วเติมตัวเลขใน README/`docs/ai-eval.md` (2026-12-10 ผ่านทุกเกณฑ์)
-- [ ] Screenshots + Demo Video (frontend UI v1.2 พร้อมแล้ว)
-- [ ] Push ขึ้น GitHub เพื่อให้ CI badge แสดงสถานะจริง
+- [x] Screenshots UI v1.2 (2026-12-16 — 9 ภาพใน `docs/screenshots/`, ใส่ใน README แล้ว)
+- [ ] Demo Video
+- [x] Push ขึ้น GitHub + CI เขียว (2026-12-16, HEAD `db21007`; แก้ CI 2 จุด: ใช้ image `pgvector/pgvector:pg16` และตั้ง `GEMINI_API_KEY` dummy ที่ไม่ใช่ `replace_me`)
 
 ### 19.3 Frontend UI v1.0 (เสร็จ 2026-12-09)
 
@@ -1623,6 +1624,13 @@ Live verification:
   และ `gemini-3-flash-preview` ค้างเมื่อส่ง `responseSchema` → เปลี่ยน `GEMINI_MODEL=gemini-3.8-flash`
   (schema ทำงาน, ~13-56 วิต่อคำขอ) และเพิ่ม `GEMINI_TIMEOUT_SECONDS=120`; chat ทดสอบจริงได้คำตอบพร้อม citation 3 แหล่ง
 
+- **อัปเดต 2026-12-16:**
+  - push ขึ้น `origin/main` (9 commits ที่ค้าง + commit แก้ CI/docs), CI เขียวแล้ว
+  - แก้ badge ใน README ให้ชี้ repo จริง + อัปเดต HANDOFF หัวข้อสถานะ
+  - reprocess `ใบเสนอราคาโครงการใหม่.pdf` (`QUEUE_TIMEOUT` เดิม) → `completed` ด้วย `gemini-3.8-flash`
+  - เก็บ Screenshots UI v1.2 9 ภาพ (`docs/screenshots/01-dashboard.png` … `09-ai-quota.png`) และเพิ่มหัวข้อ Screenshot ใน README
+  - อัปเดต README/docs/deployment.md ให้ตรงกับโมเดล `gemini-3.8-flash` + timeout 120 วิ
+
 ### 19.6 คำสั่งที่เกี่ยวข้อง
 
 ```powershell
@@ -1662,4 +1670,4 @@ cd C:\Project1\backend
 
 ---
 
-**Handoff พร้อมใช้งาน — Phase 1–9 เสร็จครบ เหลือ push GitHub, deploy + Demo URL และ Screenshots/Demo Video**
+**Handoff พร้อมใช้งาน — Phase 1–9 เสร็จครบ, push GitHub + CI เขียว + Screenshots เสร็จแล้ว เหลือ deploy + Demo URL (รอ credentials) และ Demo Video**
