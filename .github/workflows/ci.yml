@@ -17,7 +17,8 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16-alpine
+        # pgvector image: migration 0005 runs CREATE EXTENSION vector
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
