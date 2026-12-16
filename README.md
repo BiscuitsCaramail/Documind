@@ -1,6 +1,6 @@
 # DocuMind AI
 
-[![CI](https://github.com/<user>/<repo>/actions/workflows/ci.yml/badge.svg)](https://github.com/<user>/<repo>/actions/workflows/ci.yml)
+[![CI](https://github.com/BiscuitsCaramail/Documind/actions/workflows/ci.yml/badge.svg)](https://github.com/BiscuitsCaramail/Documind/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.12-blue)
 ![React](https://img.shields.io/badge/React-19-61dafb)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.165-009688)

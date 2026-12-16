@@ -2,9 +2,9 @@
 
 > **Purpose:** ไฟล์นี้สรุปสถานะโปรเจกต์ทั้งหมด เพื่อให้ developer หรือ AI session ใหม่ทำงานต่อได้ทันทีโดยไม่ต้องย้อนอ่านประวัติ conversation
 >
-> **Last updated:** 2026-12-10
-> **Current phase:** Phase 8 — v1.2 Automation Notifications ✅ เสร็จ (Phase 1–7 เสร็จทั้งหมด)
-> **Next:** production deploy + Demo URL, Screenshots/Demo Video, แล้วค่อยเริ่ม v1.3 (ถ้ามี)
+> **Last updated:** 2026-12-16
+> **Current phase:** Phase 1–9 เสร็จครบ (v1.2) — HEAD `5705bb2` (รายละเอียด Phase 9 อยู่หัวข้อ 19.5)
+> **Next:** push ขึ้น GitHub, production deploy + Demo URL, Screenshots/Demo Video, แล้วค่อยเริ่ม v1.3 (ถ้ามี)
 
 ---
 
@@ -14,8 +14,8 @@
 |---|---|
 | Project location | `C:\Project1` |
 | Git branch | `main` |
-| HEAD commit | `git log -1` — ล่าสุด: Phase 8 notifications (Celery Beat) |
-| Working tree | สะอาดหลัง commit Phase 8 |
+| HEAD commit | `5705bb2` — fix(ai): use gemini-3.8-flash and a longer generation timeout |
+| Working tree | สะอาด |
 | Phase 1 — Project Setup | ✅ เสร็จ |
 | Phase 2 — Database & Authentication | ✅ เสร็จ |
 | Phase 3 — Document Upload & Storage | ✅ เสร็จ |
@@ -24,10 +24,13 @@
 | Phase 6 — Testing, CI, Deployment & Portfolio | ✅ เสร็จ (CI + docs + eval + Frontend UI v1.0 + AI eval ผ่านทุกเกณฑ์ 2026-12-10); เหลือ deploy/demo |
 | Phase 7 — v1.1 RAG Chat with PDF (pgvector) | ✅ เสร็จ (chunks + embeddings + chat API + chat UI + 13 tests) |
 | Phase 8 — v1.2 Automation Notifications (Celery Beat) | ✅ เสร็จ (notifications table + Beat job + API + UI + 9 tests) |
+| Phase 9 — Worker supervisor + AI quota guard | ✅ เสร็จ (quota รายวันใน Redis, หยุด/กลับมาเอง, `/health/ai-quota`, การ์ดใน System health, 9 tests — ดู 19.5) |
+| Dev scripts | ✅ `scripts\dev.ps1 start / stop / stop-all / status` (start เปิด API + frontend + supervisor ให้ครบ; ไม่มี autostart ตอน logon by default) |
 | Frontend UI v1.2 | ✅ Login/Register, Dashboard, Documents, Detail (PDF viewer + RAG chat), Tasks, Notifications, System health, 404 |
-| Backend tests | ✅ 75 passed |
-| Coverage | ✅ 93.1% (gate 70%) |
-| CI workflow | ✅ `.github/workflows/ci.yml` (ยังไม่ push เพราะไม่มี remote) |
+| Backend tests | ✅ 84 passed |
+| Coverage | ✅ 92.5% (gate 70%) |
+| CI workflow | ✅ `.github/workflows/ci.yml` (มี remote `BiscuitsCaramail/Documind` แล้ว — push หลัง commit นี้เพื่อให้ CI รัน) |
+| AI model (2026-12-14) | ✅ `GEMINI_MODEL=gemini-3.8-flash`, `GEMINI_TIMEOUT_SECONDS=120` (3.5-flash ตอบ timeout, 3-flash-preview ค้างกับ responseSchema) |
 | AI evaluation | ✅ รันเต็มรอบ 2026-12-10 ผ่านทุกเกณฑ์ (recall 100%, FP 0%, deadline hallucination 0, JSON valid 100%) |
 | Ruff lint/format | ✅ ผ่าน |
 | Frontend build/lint | ✅ ผ่าน (lint เหลือ warnings จาก React hook rules) |
@@ -1073,7 +1076,7 @@ cd backend
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-ผลปัจจุบัน: **75 passed, coverage 93.1%**
+ผลปัจจุบัน: **84 passed, coverage 92.5%**
 
 > processing/tasks/rag/notifications tests ใช้ mock Gemini (`monkeypatch`) จึงไม่ต้องใช้ API key จริง
 > แต่ live end-to-end ต้องตั้ง `GEMINI_API_KEY` — ทดสอบผ่านแล้วด้วย `gemini-3.5-flash` (2026-12-09/10)
@@ -1659,4 +1662,4 @@ cd C:\Project1\backend
 
 ---
 
-**Handoff พร้อมใช้งาน — พร้อม deploy หรือเริ่ม Phase 7**
+**Handoff พร้อมใช้งาน — Phase 1–9 เสร็จครบ เหลือ push GitHub, deploy + Demo URL และ Screenshots/Demo Video**
